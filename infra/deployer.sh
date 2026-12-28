@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # deployer.sh version [latest|<commit>] : met une version en ligne, et remet la précédente si elle ne démarre pas
 # deployer.sh donnees <famille> : premier envoi des données, réglages compris ; refuse d'écraser
+# deployer.sh backup [famille] : rapporte ici les données et la configuration en ligne, contrôlées
 # deployer.sh journaux : suit les journaux des conteneurs
 set -euo pipefail
 ici=$(cd "$(dirname "$0")" && pwd); racine=$(dirname "$ici")
@@ -53,6 +54,19 @@ donnees)
   COPYFILE_DISABLE=1 tar -C "$dossier" --exclude ./.git --exclude ./exports --exclude .DS_Store -czf - . | "$ici/ssh.sh" "sudo bash -c 'set -euo pipefail; cd /srv/genealogie; rm -rf envoi.tmp; mkdir -m 700 envoi.tmp; tar -C envoi.tmp --no-same-owner --warning=no-unknown-keyword -xzf -; chown -R genealogie:genealogie envoi.tmp; chmod -R go= envoi.tmp; mv -T envoi.tmp donnees/$famille'"
   echo "$famille est sur le serveur. Désormais, ne modifier les fiches qu’en ligne."
   ;;
+backup)
+  famille=${2:-}; [[ $famille =~ ^([a-z0-9][a-z0-9-]*)?$ ]] || { echo "Nom de famille inattendu : $famille" >&2; exit 1; }
+  umask 077; base=$("$ici/sauvegardes.sh" dossier); mkdir -p "$base"; tmp=$(mktemp -d "$base/.en-cours.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
+  # les zips sont fabriqués par le site, rapportés, puis effacés du serveur ; seul le zip passe sur la sortie
+  "$ici/ssh.sh" "sudo bash -s -- '$famille'" <<'F' | tar -C "$tmp" -xf -
+set -euo pipefail
+cd /srv/genealogie; d=sauvegardes/envoi-$$; trap 'rm -rf "donnees/$d"' EXIT
+docker compose exec -T site node scripts/sauvegarder.mjs "${1:-}" "/donnees/$d" </dev/null >&2
+docker compose exec -T site node scripts/configuration.mjs "${1:-}" "/donnees/$d" </dev/null >&2
+tar -C "donnees/$d" -cf - .
+F
+  "$ici/sauvegardes.sh" ranger "$tmp"
+  ;;
 journaux) "$ici/ssh.sh" 'cd /srv/genealogie && sudo docker compose logs --tail 100 -f' ;;
-*) sed -n '2,4s/^# //p' "$0" >&2; exit 1 ;;
+*) sed -n '2,5s/^# //p' "$0" >&2; exit 1 ;;
 esac

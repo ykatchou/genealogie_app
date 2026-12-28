@@ -92,6 +92,14 @@ deploy version="latest":
 deploy-donnees famille:
     infra/deployer.sh donnees "{{famille}}"
 
+# Rapporte une sauvegarde du site en ligne : données et configuration, dans ~/genealogie_backups (ou BACKUPS, dans .env)
+backup:
+    infra/deployer.sh backup "{{site}}"
+
+# Ouvre une copie jetable d'une sauvegarde, la dernière par défaut : journal, contrôles, puis site local
+revue sauvegarde="":
+    PORT={{port}} infra/sauvegardes.sh revue "{{sauvegarde}}"
+
 # Suit les journaux du site en ligne
 deploy-journaux:
     infra/deployer.sh journaux

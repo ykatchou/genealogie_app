@@ -31,11 +31,15 @@ Terraform prépare le serveur et, si on veut, le DNS ; `just deploy` met en lign
 |---|---|
 | `just deploy` | met en ligne la dernière image publiée par GitHub, et le `compose.yaml` d'ici |
 | `just deploy <commit>` | met en ligne la version d'un commit (identifiant complet), par exemple pour revenir en arrière |
+| `just backup` | rapporte les données et la configuration dans `~/genealogie_backups/<date>/`, les contrôle, et vérifie que le journal prolonge celui de la sauvegarde précédente |
+| `just revue [sauvegarde]` | ouvre une copie jetable de la dernière sauvegarde sur http://localhost:4321, avec les mots de passe du site en ligne |
 | `just deploy-journaux` | suit les journaux |
 | `just infra` | après un changement dans `terraform.tfvars` ou `preparer.sh` ; puis `just infra-dns` ou `just deploy` selon le cas |
 
 Si la nouvelle version ne démarre pas, la précédente est remise en ligne et la commande échoue. Seuls les changements **poussés sur `main`** et passés par GitHub sont dans l'image.
 
 Rien ne se met à jour tout seul : l'image est refaite chaque lundi avec les correctifs de Node, mais elle n'arrive sur le serveur qu'avec `just deploy`. Pour l'automatiser, voir la tâche `cron` de [SECURITE.md](../SECURITE.md), à mettre alors dans la crontab de root.
+
+Les sauvegardes ne sont **pas chiffrées** et contiennent les comptes : les garder sur un disque chiffré, et en copier ailleurs. Un autre dossier : `BACKUPS=/chemin` dans `.env`. Aucune n'est effacée automatiquement. Si `just backup` annonce un journal réécrit, garder les deux sauvegardes et chercher la cause avant toute autre modification. Dans une revue, les corrections sont perdues à la fermeture : les faire sur le site en ligne.
 
 Une commande dans le conteneur : `ssh debian@<adresse>`, puis `cd /srv/genealogie && sudo docker compose exec site node scripts/compte.mjs prenom.nom "Prénom Nom"`.
