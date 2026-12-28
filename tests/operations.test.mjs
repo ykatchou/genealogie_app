@@ -183,3 +183,7 @@ test('à préciser : un désaccord tient en une ligne, daté, et vaut pour les d
   assert.deepEqual([...contestees(d, 'a')], ['naissance', 'u1']); assert.deepEqual([...contestees(d, 'b')], ['u1'])
   assert.deepEqual(L[0].regler().valeur.aVerifier, d.personnes.a.aVerifier.slice(2)); const O = L[1].regler(); assert.equal(O.length, 2); assert.ok(!O[1].valeur.aVerifier)
 })
+test('carte : un point par ville, au centre de la commune ; homonymes éloignés et pays à part', async () => {
+  const { villesDe } = await import('../src/geo.js'), pt = (ville, lat, lon, precision) => ({ gps: { ville, lat, lon, precision } }), L = [pt('Nantes', 47.23, -1.56, 'adresse'), pt('Nantes', 47.21, -1.55, 'commune'), pt('Saint-Denis', 48.9, 2.3, 'rue'), pt('Saint-Denis', 48.94, 2.4, 'rue'), pt('Saint-Denis', -20.9, 55.4, 'commune'), pt('Nantes', 47.2, -1.5, 'pays')], V = L.map(x => villesDe(L).get(x))
+  assert.equal(V[0].cle, V[1].cle); assert.deepEqual([V[0].lat, V[0].lon], [47.21, -1.55]); assert.equal(V[2].cle, V[3].cle); assert.ok(Math.abs(V[2].lat - 48.92) < 1e-9); assert.equal(new Set(V.map(v => v.cle)).size, 4)
+})

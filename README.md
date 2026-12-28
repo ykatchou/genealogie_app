@@ -80,7 +80,7 @@ Un clic sur une pierre de la légende ne garde que cette famille ; on peut en ch
 
 ## Carte et coordonnées GPS
 
-La page « Carte » (menu « Visualisation », avec « Époques » et « Métiers ») montre d’où viennent les familles, chacune dans sa couleur : lieux de naissance, adresses, mariages, décès, ou tout à la fois, avec un filtre par période et par famille. Depuis une fiche, « Sur la carte » montre les lieux de cette personne.
+La page « Carte » (menu « Visualisation », avec « Époques » et « Métiers ») montre d’où viennent les familles, chacune dans sa couleur : lieux de naissance, adresses, mariages, décès, ou tout à la fois, avec un filtre par période et par famille. Elle s’ouvre sur tous les lieux, avec un point par ville ; « Dégrouper » montre chaque adresse ou lieu-dit. Depuis une fiche, « Sur la carte » montre les lieux exacts de cette personne.
 
 Le site situe lui-même les lieux nouveaux, quelques secondes après chaque enregistrement et au démarrage ; `just geocoder` ne sert plus qu’à revoir les introuvables (`--revoir`).
 
