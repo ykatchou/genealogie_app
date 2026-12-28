@@ -49,6 +49,14 @@ separer:
 sauvegarder dossier="":
     node scripts/sauvegarder.mjs "{{site}}" "{{dossier}}"
 
+# La configuration en zip, à part des données : comptes, titre, couleurs, suggestions en attente
+config dossier="":
+    node scripts/configuration.mjs "{{site}}" "{{dossier}}"
+
+# Remet une configuration en place, une fois les données restaurées
+importer-config fichier famille:
+    node scripts/configuration.mjs --importer "{{fichier}}" "{{famille}}"
+
 # Remet une sauvegarde en place, dans une famille qui n'existe pas encore
 restaurer fichier famille:
     node scripts/restaurer.mjs "{{fichier}}" "{{famille}}"

@@ -50,6 +50,8 @@ Node 26 (`.nvmrc`), rien d'autre à installer.
 | `just check` | contrôle les données et met à jour `INCOHERENCES.md` |
 | `just sauvegarder [dossier]` | sauvegarde complète en zip, sans comptes ni réglages (dans `donnees/sauvegardes/` par défaut) |
 | `just restaurer fichier.zip <famille>` | remet une sauvegarde en place, dans une famille qui n'existe pas encore |
+| `just config [dossier]` | la configuration en zip : comptes, titre, couleurs, suggestions en attente |
+| `just importer-config fichier.zip <famille>` | remet cette configuration en place, une fois les données restaurées |
 | `just separer` | une seule fois : reprend l'ancien dossier `sites/` |
 | `just build` | crée `dist/<famille>/`, à publier |
 | `just export` | dessine tous les arbres en SVG et PNG dans `exports/` (demande Chrome) |
@@ -109,6 +111,19 @@ Chaque modification et chaque suggestion validée fait aussi un commit local dan
 ## Sauvegarder et restaurer
 
 La sauvegarde (page « Télécharger » ou `just sauvegarder`) contient tout, actes, souvenirs et journal compris, sauf `reglages/`, `exports/` et l’historique git. Pour la remettre en place : `just restaurer fichier.zip <famille>`, puis `just compte …`. Les fichiers sont contrôlés avant d’être acceptés.
+
+La configuration a son propre zip (`just config`), à garder et à transmettre à part : il contient les comptes et de quoi essayer leurs mots de passe. Il laisse de côté `acces.jsonl` et `MOT_DE_PASSE`, qui ne sert qu’à construire `dist/`. L’import refuse une famille qui a déjà des comptes.
+
+**Remplir un serveur Docker neuf.** Copier les deux zips dans le dossier `DONNEES` du serveur, qui appartient à l’utilisateur indiqué dans `.env`, puis, à côté de `compose.yaml` :
+
+```
+docker compose run --rm --no-deps site node scripts/restaurer.mjs /donnees/<données>.zip <famille>
+docker compose run --rm --no-deps site node scripts/configuration.mjs --importer /donnees/<config>.zip <famille>
+rm donnees/<données>.zip donnees/<config>.zip
+docker compose up -d
+```
+
+Le site ne démarre pas avant ces deux imports : il n’a ni famille ni compte.
 
 `reglages/` se copie à part : sans `.env`, les mots de passe sont à refaire. Les suggestions en attente y sont aussi, donc absentes des sauvegardes.
 

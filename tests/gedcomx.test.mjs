@@ -9,7 +9,7 @@ import { gedcom } from '../src/gedcom.js'
 import { appliquer, canon } from '../src/operations.js'
 import { evenementsDe, rolesDe } from '../src/evenements.js'
 import { moderniser } from '../scripts/lib/conversion.mjs'
-import { sauvegarder, deplier } from '../scripts/lib/archive.mjs'
+import { sauvegarder, deplier, configuration, poserConfiguration } from '../scripts/lib/archive.mjs'
 
 const gps = { lat: 48.11, lon: -1.68, precision: 'commune', ville: 'Rennes' }, P = (id, plus) => ({ id, nom: 'Test', prenom: id, prenoms: [id], professions: [], contact: { adresses: [], telephones: [], courriels: [], liens: [] }, notes: [], photos: [], sources: [], ...plus })
 const famille = () => ({
@@ -62,6 +62,17 @@ test('sauvegarde : tout revient à l’identique, sans les réglages ; une archi
     assert.equal(deplier(zip, path.join(D, 'b')), 4); assert.deepEqual(fs.readFileSync(path.join(D, 'b/personnes/é/photos/p.jpg')), photo); assert.equal(fs.readFileSync(path.join(D, 'b/personnes/é/fiche.json'), 'utf8'), '{"n":"é"}'); assert.deepEqual(fs.readdirSync(path.join(D, 'b')).sort(), ['commun', 'personnes', 'vide.txt'])
     const b = fs.readFileSync(zip); fs.writeFileSync(zip, Buffer.from(b.toString('latin1').replaceAll('vide.txt', '../x.txt'), 'latin1')); assert.throws(() => deplier(zip, path.join(D, 'c')), /refusé/)
     b[b.indexOf(photo.subarray(0, 64)) + 9] ^= 1; fs.writeFileSync(zip, b); assert.throws(() => deplier(zip, path.join(D, 'd')), /abîmé/)
+  } finally { fs.rmSync(D, { recursive: true }) }
+})
+test('configuration : comptes et poivre reviennent, sans journal ni mot de passe en clair ; rien n’est écrasé, une archive étrangère est refusée', async () => {
+  const D = fs.mkdtempSync(path.join(os.tmpdir(), 'config-')), a = path.join(D, 'a'), b = path.join(D, 'b'), poivre = 'p'.repeat(43), id = '0'.repeat(8) + '-0000-0000-0000-' + '0'.repeat(12), poser = (f, x) => { fs.mkdirSync(path.dirname(path.join(a, f)), { recursive: true }); fs.writeFileSync(path.join(a, f), x) }, lu = f => fs.readFileSync(path.join(b, f), 'utf8')
+  const zipper = async (nom, textes) => { const f = fs.createWriteStream(path.join(D, nom)); await sauvegarder(null, f, textes); f.end(); await once(f, 'close'); return path.join(D, nom) }, comptes = JSON.stringify([{ id: 'x', role: 'admin', actif: true, mdp: { hash: 'h' } }])
+  try {
+    assert.throws(() => configuration(a), /Aucun compte/); poser('site.json', '{"titre":"T"}'); poser('comptes.json', comptes); poser('.env', `MOT_DE_PASSE=ENCLAIR\nPOIVRE=${poivre}\n`); poser('acces.jsonl', 'JOURNAL'); poser(`suggestions/${id}.json`, '{"etat":"attente"}')
+    const m = configuration(a), z = await zipper('c.zip', m); assert.deepEqual([...m.keys()], ['site.json', 'comptes.json', 'poivre.txt', `suggestions/${id}.json`]); assert.ok(![...m.values()].some(x => /ENCLAIR|JOURNAL/.test(x)))
+    fs.mkdirSync(b); assert.deepEqual(poserConfiguration(z, b), { comptes: 1, suggestions: 1 }); assert.equal(lu('comptes.json'), comptes); assert.equal(lu('.env'), `POIVRE=${poivre}\n`); assert.equal(lu('site.json'), '{"titre":"T"}'); assert.equal(fs.statSync(path.join(b, 'comptes.json')).mode & 0o777, 0o600); assert.deepEqual(fs.readdirSync(D).sort(), ['a', 'b', 'c.zip'])
+    assert.throws(() => poserConfiguration(z, b), /déjà des comptes/); const c = path.join(D, 'c'), B = x => Buffer.from(x)
+    for (const [i, [L, e]] of [[[['comptes.json', comptes], ['poivre.txt', poivre], ['../x.json', '{}']], /inattendu/], [[['comptes.json', comptes], ['poivre.txt', poivre + '\nNODE_OPTIONS=x']], /poivre/], [[['comptes.json', '[]'], ['poivre.txt', poivre]], /administrateur/]].entries()) { const f = await zipper(`p${i}.zip`, new Map(L.map(([k, v]) => [k, B(v)]))); assert.throws(() => poserConfiguration(f, c), e); assert.ok(!fs.existsSync(c) && !fs.existsSync(c + '.tmp')) }
   } finally { fs.rmSync(D, { recursive: true }) }
 })
 test('arbres : une boîte par conjoint, collée sous la première ; emplois à la demande', async () => {
