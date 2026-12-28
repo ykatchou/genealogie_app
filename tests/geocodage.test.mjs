@@ -4,7 +4,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
-import { normaliser, situer } from '../scripts/lib/geocodage.mjs'
+// dossier d'essai, choisi avant de charger le moindre script : jamais les vraies données
+process.env.DONNEES = fs.mkdtempSync(path.join(os.tmpdir(), 'donnees-')); process.on('exit', () => fs.rmSync(process.env.DONNEES, { recursive: true, force: true }))
+const { normaliser, situer } = await import('../scripts/lib/geocodage.mjs')
 
 // bases fabriquées : aucune vraie adresse, aucun réseau
 const zip = (nom, texte) => {
@@ -78,7 +80,7 @@ test('saisie : chaque proposition se place sur la carte, à l’endroit annoncé
   } finally { fs.rmSync(d, { recursive: true }) }
 })
 test('une position vérifiée pendant la saisie sert aussitôt, et remplace un ancien « introuvable »', async () => {
-  process.env.DONNEES ||= fs.mkdtempSync(path.join(os.tmpdir(), 'donnees-')); const { suivreLieux } = await import('../scripts/lib/gps.mjs'), { lireLieux, ecrireLieux } = await import('../scripts/lib/lieux.mjs'), { lieu, dossier } = await import('../scripts/lib/site.mjs'), { ecrire } = await import('../scripts/lib/rangement.mjs'), { versFiche } = await import('../src/gedcomx.js')
+  const { suivreLieux } = await import('../scripts/lib/gps.mjs'), { lireLieux, ecrireLieux } = await import('../scripts/lib/lieux.mjs'), { lieu, dossier } = await import('../scripts/lib/site.mjs'), { ecrire } = await import('../scripts/lib/rangement.mjs'), { versFiche } = await import('../src/gedcomx.js')
   const F = lieu('x').commun('lieux'), g = { lat: 48, lon: 2, precision: 'commune', ville: 'Saint-Exemple' }; try {
     ecrire(lieu('x').fiche('a'), versFiche({ id: 'a', nom: 'T', prenom: 'A', naissance: { lieu: 'Avant' }, deces: { lieu: 'Neuf' } })); ecrireLieux(F, { Avant: null })
     let fini = 0; await suivreLieux('x', { verifies: new Map([['Avant', g], ['Neuf', g]]), chercher: () => assert.fail('déjà vérifiés'), fini: () => fini++ }).lancer(); assert.equal(fini, 1); assert.deepEqual(lireLieux(F), { Avant: g, Neuf: g })
