@@ -2,6 +2,7 @@
 # deployer.sh version [latest|<commit>] : met une version en ligne, et remet la précédente si elle ne démarre pas
 # deployer.sh donnees <famille> : premier envoi des données, réglages compris ; refuse d'écraser
 # deployer.sh backup [famille] : rapporte ici les données et la configuration en ligne, contrôlées
+# deployer.sh appliquer <fichier> [famille] : sauvegarde, essaie un lot de modifications sur une copie, puis l'applique en ligne après accord
 # deployer.sh journaux : suit les journaux des conteneurs
 set -euo pipefail
 ici=$(cd "$(dirname "$0")" && pwd); racine=$(dirname "$ici")
@@ -67,6 +68,25 @@ tar -C "donnees/$d" -cf - .
 F
   "$ici/sauvegardes.sh" ranger "$tmp"
   ;;
+appliquer)
+  fichier=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); [ -f "$fichier" ] || { echo "Fichier absent : $2" >&2; exit 1; }
+  auteur=${AUTEUR:-$(sed -nE "s/^AUTEUR=[\"']?([^\"']*)[\"']?$/\1/p" "$racine/.env" 2>/dev/null | tail -1)}; auteur=${auteur:-$(id -un)}
+  "$0" backup "${3:-}"
+  # le fichier essayé est celui qui part, même s'il est modifié entre-temps
+  umask 077; lot=$(mktemp "${TMPDIR:-/tmp}/genealogie-lot.XXXXXX"); trap 'rm -f "$lot"' EXIT; cp "$fichier" "$lot"
+  "$ici/sauvegardes.sh" essai "$lot"
+  printf '\nAppliquer ces modifications au site en ligne, au nom de « %s » ? Taper oui : ' "$auteur"; read -r accord || accord=
+  [ "$accord" = oui ] || { echo 'Rien n’a été modifié en ligne.'; exit 1; }
+  # une fiche changée entre-temps fait refuser tout le lot
+  distant="lot-$(date +%s)-$$.json"
+  "$ici/ssh.sh" "sudo bash -c 'umask 077; cd /srv/genealogie/donnees/sauvegardes && cat > $distant && chown --reference=. $distant'" < "$lot"
+  "$ici/ssh.sh" "sudo bash -s -- $distant $(printf %q "$auteur")" <<'F'
+set -euo pipefail
+cd /srv/genealogie; trap 'rm -f "donnees/sauvegardes/$1"' EXIT
+docker compose exec -T -e AUTEUR="$2" site node scripts/appliquer.mjs "/donnees/sauvegardes/$1" </dev/null
+F
+  echo 'Appliqué en ligne, et noté au journal.'
+  ;;
 journaux) "$ici/ssh.sh" 'cd /srv/genealogie && sudo docker compose logs --tail 100 -f' ;;
-*) sed -n '2,5s/^# //p' "$0" >&2; exit 1 ;;
+*) sed -n '2,6s/^# //p' "$0" >&2; exit 1 ;;
 esac

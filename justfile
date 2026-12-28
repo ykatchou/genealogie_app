@@ -100,6 +100,10 @@ backup:
 revue sauvegarde="":
     PORT={{port}} infra/sauvegardes.sh revue "{{sauvegarde}}"
 
+# Applique un lot de modifications au site en ligne : sauvegarde, essai sur une copie, avant / après, puis confirmation
+apply-prod fichier:
+    infra/deployer.sh appliquer "{{fichier}}" "{{site}}"
+
 # Suit les journaux du site en ligne
 deploy-journaux:
     infra/deployer.sh journaux

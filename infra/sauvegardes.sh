@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # sauvegardes.sh revue [dossier] : ouvre une copie jetable d'une sauvegarde, la dernière par défaut
+# sauvegardes.sh essai <fichier> : applique un lot à une copie jetable de la dernière sauvegarde, et montre ce qu'il change
 # sauvegardes.sh ranger <dossier> | dossier : pour deployer.sh
 set -euo pipefail
 umask 077
@@ -14,7 +15,18 @@ trouver() {
   [ -n "$config" ] && [ -n "$donnees" ] || { echo "$1 : il faut un zip de données et un zip de configuration." >&2; exit 1; }
 }
 
+copier() {
+  copie=$(mktemp -d "${TMPDIR:-/tmp}/genealogie-revue.XXXXXX"); trap 'rm -rf "$copie"; echo "Copie effacée."' EXIT
+  export DONNEES="$copie"; cd "$racine"; node scripts/restaurer.mjs "$donnees" "$famille" | head -1
+}
+
 case "${1:-}" in
+essai)
+  choix=$(derniere); [ -n "$choix" ] || { echo "Aucune sauvegarde dans $base." >&2; exit 1; }
+  trouver "$choix"; copier
+  node scripts/appliquer.mjs "$2" >/dev/null
+  node scripts/journal.mjs "$famille" --detail
+  ;;
 dossier) echo "$base" ;;
 ranger)
   tmp=$2; trouver "$tmp"; unzip -tqq "$donnees" && unzip -tqq "$config"
@@ -38,14 +50,12 @@ ranger)
 revue)
   choix=${2:-$(derniere)}; [ -n "$choix" ] || { echo "Aucune sauvegarde dans $base : « just backup » d’abord." >&2; exit 1; }
   choix=${choix/#\~/$HOME}; [ -d "$choix" ] || choix="$base/$choix"; trouver "$choix"
-  copie=$(mktemp -d "${TMPDIR:-/tmp}/genealogie-revue.XXXXXX"); trap 'rm -rf "$copie"; echo "Copie effacée."' EXIT; trap : INT TERM
-  export DONNEES="$copie"; cd "$racine"
-  node scripts/restaurer.mjs "$donnees" "$famille" | head -1
+  copier; trap : INT TERM
   node scripts/configuration.mjs --importer "$config" "$famille" >/dev/null
   echo; echo '— Dernières versions'; node scripts/journal.mjs "$famille" | tail -16
   echo; echo '— Contrôles'; node scripts/valider.mjs "$famille" || true; node scripts/controler.mjs "$famille" || true
   echo; echo "Copie jetable de $(basename "$choix") : ce qui y est modifié sera perdu. Mots de passe du site en ligne."
   node scripts/serveur.mjs "$famille" || true
   ;;
-*) sed -n '2,3s/^# //p' "$0" >&2; exit 1 ;;
+*) sed -n '2,4s/^# //p' "$0" >&2; exit 1 ;;
 esac

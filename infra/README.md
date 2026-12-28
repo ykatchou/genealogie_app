@@ -33,6 +33,7 @@ Terraform prépare le serveur et, si on veut, le DNS ; `just deploy` met en lign
 | `just deploy <commit>` | met en ligne la version d'un commit (identifiant complet), par exemple pour revenir en arrière |
 | `just backup` | rapporte les données et la configuration dans `~/genealogie_backups/<date>/`, les contrôle, et vérifie que le journal prolonge celui de la sauvegarde précédente |
 | `just revue [sauvegarde]` | ouvre une copie jetable de la dernière sauvegarde sur http://localhost:4321, avec les mots de passe du site en ligne |
+| `just apply-prod <fichier.json>` | applique un lot de modifications en ligne : sauvegarde, essai sur une copie, avant / après, puis confirmation. Tout ou rien ; signé `AUTEUR` (`.env`) |
 | `just deploy-journaux` | suit les journaux |
 | `just infra` | après un changement dans `terraform.tfvars` ou `preparer.sh` ; puis `just infra-dns` ou `just deploy` selon le cas |
 
