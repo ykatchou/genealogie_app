@@ -54,3 +54,15 @@ test('fusion : liens, fichiers et doutes passent sur la fiche gardée, l’autre
     const U = E.graphe.unions.filter(u => u.conjoints.includes('garde')); assert.equal(U.length, 1); assert.deepEqual([U[0].id, U[0].enfants, U[0].statut, U[0].mariage], ['v1', ['enfant'], 'marié', { date: '1720' }]); assert.equal(E.personnes.enfant.bapteme.participants[0].personne, 'garde')
   } finally { fs.rmSync(d, { recursive: true }); fs.rmSync(base, { recursive: true, force: true }) }
 })
+test('suppression : refusée tant que la fiche est liée, puis fiche, dossier et identifications disparaissent', () => {
+  const { d, brut } = plat(), s = `suppr-${process.pid}`, base = dossier(s), qui = { auteur: 'Test' }
+  try {
+    installer(brut, d, s); const u = { id: 'v1', conjoints: ['b', 'c'], enfants: ['a'], statut: 'union' }; enregistrer(s, [{ type: 'union', valeur: u }], {}, qui)
+    const D = charger(s), op = { type: 'personne-supprimer', id: 'a', avant: D.personnes.a }, U = D.graphe.unions[0], detacher = { type: 'union', avant: U, valeur: { ...U, enfants: [] } }
+    assert.throws(() => enregistrer(s, [op], {}, qui), /enfant dans l’union v1/); assert.throws(() => enregistrer(s, [detacher, { ...op, avant: P('a') }], {}, qui), /a changé/); assert.throws(() => enregistrer(s, [{ ...op, id: 'zz' }], {}, qui), /introuvable/); assert.throws(() => enregistrer(s, [{ ...op, id: '../commun' }], {}, qui), /introuvable/)
+    assert.throws(() => enregistrer(s, [detacher, op, { type: 'personne', valeur: P('a') }], {}, qui), /recréée/); assert.ok(fs.existsSync(path.join(base, 'personnes/a/fiche.json'))); assert.equal(charger(s).graphe.unions[0].enfants.length, 1)
+    enregistrer(s, [detacher, op], {}, qui); verifier(s); const E = charger(s), J = fs.readFileSync(lieu(s).commun('journal'), 'utf8').trim().split('\n').map(x => JSON.parse(x)).at(-1).operations[1]
+    assert.ok(!E.personnes.a && !fs.existsSync(path.join(base, 'personnes/a'))); assert.deepEqual(E.photos[0].photos[0].personnes, []); assert.ok(fs.existsSync(path.join(base, 'commun/albums/fete/a-1.jpg'))); assert.ok(fs.existsSync(path.join(base, 'personnes/b/documents/acte-1.jpg')))
+    assert.equal(J.avant.id, 'a'); assert.equal(J.apres, null); assert.deepEqual(J.albums, [{ album: 'fete', fichier: 'a-1.jpg' }]); assert.equal(rattraper(lieu(s).commun('journal'), E), null)
+  } finally { fs.rmSync(d, { recursive: true }); fs.rmSync(base, { recursive: true, force: true }) }
+})

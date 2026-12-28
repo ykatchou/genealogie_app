@@ -96,6 +96,8 @@ Sur le site publié, chacun peut modifier une fiche puis télécharger un fichie
 au responsable. `just apply` refuse le fichier si une fiche a changé entre-temps ; `--ecraser` force.
 Pour automatiser : appliquer, valider, construire, publier.
 
+Supprimer une fiche : opération `{ "type": "personne-supprimer", "id": "…", "avant": <la fiche> }`, réservée aux administrateurs. Elle est refusée tant que la fiche est liée à une union, un évènement, un arbre, un souvenir ou une question : la détacher d’abord, dans le même fichier. La fiche, ses photos et ses documents disparaissent du site, ainsi que son identification dans les albums ; le journal garde le contenu de la fiche, et les sauvegardes déjà faites gardent tout.
+
 Dans un formulaire, une date s’écrit « 28/09/1908 », « 28 septembre 1908 », « 09/1908 » ou « 1908 ». Ctrl + Entrée enregistre ; fermer avec des modifications en cours demande confirmation. Les champs sont dans `src/champs.js`, les formulaires dans `src/edition.js`.
 
 ## À préciser

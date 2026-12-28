@@ -24,11 +24,13 @@ const SIGNATURES = { jpg: [0xff, 0xd8, 0xff], png: [0x89, 0x50, 0x4e, 0x47], gif
 // Applique toutes les opérations en mémoire, valide l'ensemble, puis seulement écrit sur le disque.
 // qui : { auteur, valide_par, origine }, noté dans le journal avec l'avant et l'après de chaque opération
 export function enregistrer(s, ops, options, qui = {}) {
-  const R = lieu(s), d = charger(s), T = lireLieux(R.commun('lieux')), J = R.commun('journal'), avant = structuredClone(d), details = [], touchees = new Set(), albums = new Set(), nouvelles = new Map(), copies = new Map(), retirees = new Map(); let questions = false, memoires = false
+  const R = lieu(s), d = charger(s), T = lireLieux(R.commun('lieux')), J = R.commun('journal'), avant = structuredClone(d), details = [], touchees = new Set(), albums = new Set(), nouvelles = new Map(), copies = new Map(), retirees = new Map(), supprimees = new Set(); let questions = false, memoires = false
   // chaque photo ou document va dans le dossier de la fiche ou de l'album qui le montre, même si une opération suivante l'en retire
   const placer = L => { for (const [nom, vers, qui] of L) { if (fs.existsSync(vers)) continue; const de = nouvelles.get(nom) || R.media(nom); if (!de) throw new Error(`${qui} : fichier absent ${nom}`); copies.set(vers, de) } }
   for (const brute of ops) {
     const op = completer(T, brute), detail = decrire(d, op), r = appliquer(d, op, options); details.push(detail); questions ||= !!r.questions; memoires ||= !!r.memoires
+    for (const i of r.supprimees || []) { supprimees.add(i); touchees.delete(i) }
+    for (const i of r.personnes || []) if (supprimees.has(i)) throw new Error(`« ${i} » : supprimée puis recréée dans le même envoi`)
     for (const i of r.retirees || []) { retirees.set(i, op.valeur.id); touchees.delete(i) }
     if (r.photo) {
       const { fichier, base64 } = r.photo, b = Buffer.from(base64, 'base64'), ext = fichier.split('.').pop()
@@ -46,7 +48,9 @@ export function enregistrer(s, ops, options, qui = {}) {
   for (const i of touchees) ecrire(R.fiche(i), versFiche(d.personnes[i]))
   ecrire(R.commun('relations'), versRelations(d.graphe.unions)); ecrire(R.commun('evenements'), versEvenements(d)); if (retirees.size) ecrire(R.commun('arbres'), d.graphe.arbres); if (albums.size) ecrire(R.commun('albums'), d.photos); if (questions) ecrire(R.commun('questions'), d.questions); if (memoires) ecrire(R.commun('souvenirs'), d.memoires)
   for (const i of retirees.keys()) fs.rmSync(R.chez.personne(i), { recursive: true })
-  if (copies.size || retirees.size) R.oublier()
+  // en dernier : les photos partagées ont déjà leur exemplaire chez les autres fiches et albums
+  for (const i of supprimees) fs.rmSync(R.chez.personne(i), { recursive: true })
+  if (copies.size || retirees.size || supprimees.size) R.oublier()
   // l'état noté est celui des fichiers relus : la prochaine lecture doit donner exactement le même
   const e = charger(s); ajouter(J, { auteur: moi(), origine: 'commande', ...qui, operations: details }, e); return e
 }

@@ -49,6 +49,8 @@ export function decrire(d, op) {
   if (op.type === 'photo') return { type: 'photo', id: op.fichier, avant: null, apres: { fichier: op.fichier, sha256: crypto.createHash('sha256').update(Buffer.from(op.base64, 'base64')).digest('hex') } }
   // la fiche retirée et ses unions sont gardées entières : on peut revenir en arrière
   if (op.type === 'fusion') return { type: 'fusion', id: op.id, avant: copie(d.personnes[v?.id]), apres: copie(v), retiree: copie(d.personnes[op.id]), unions: copie(d.graphe.unions.filter(u => [op.id, v?.id].some(i => u.conjoints.includes(i) || u.enfants.includes(i)))) }
+  // fiche entière, et photos d'album où elle était identifiée ; les fichiers eux-mêmes ne sont que dans les sauvegardes
+  if (op.type === 'personne-supprimer') return { type: op.type, id: op.id, avant: copie(d.personnes[op.id]), apres: null, albums: (d.photos || []).flatMap(a => a.photos.filter(f => f.personnes.includes(op.id)).map(f => ({ album: a.id, fichier: f.fichier }))) }
   const L = { personne: () => d.personnes[v.id], union: () => d.graphe.unions.find(x => x.id === v.id), evenement: () => d.evenements.find(x => x.id === v.id), 'evenement-supprimer': () => d.evenements.find(x => x.id === op.id), album: () => d.photos?.find(x => x.id === v.id), 'question-supprimer': () => d.questions?.find(x => x.id === op.id) }
   return { type: op.type, id: v?.id ?? op.id, avant: copie(L[op.type]?.()), apres: copie(v) }
 }

@@ -52,10 +52,11 @@ const lieux = suivreLieux(s, { verifies, fini: () => { lues = null }, chercher: 
 // le journal ne fait que grandir : sa taille dit si les données ont changé, même depuis une autre commande ; la table des lieux change à part
 const LIEUX = lieu(s).commun('lieux'), repere = () => `${fs.statSync(JOURNAL).size}-${fs.existsSync(LIEUX) ? Math.round(fs.statSync(LIEUX).mtimeMs) : 0}`
 const donnees = () => (lues && lues.r === repere() && Date.now() - lues.t < 3000 ? lues : lues = { r: repere(), d: charger(s), t: Date.now() }).d
+const supprime = L => Array.isArray(L) && L.some(o => o?.type === 'personne-supprimer')
 const POST = {
-  async operations(c, j) { niveau(c, 'editeur'); enregistrer(s, j.operations, {}, { auteur: c.nom, compte: c.id, origine: 'site' }); lieux.lancer(); return { ok: true } },
+  async operations(c, j) { niveau(c, supprime(j.operations) ? 'admin' : 'editeur'); enregistrer(s, j.operations, {}, { auteur: c.nom, compte: c.id, origine: 'site' }); lieux.lancer(); return { ok: true } },
   // compte de la famille : le nom est celui que la personne a saisi, donc déclaré
-  async suggestions(c, j) { return { id: S.proposer(donnees(), { auteur: c.id === FAMILLE ? j.auteur : c.nom, compte: c.id, message: j.message, operations: j.operations }) } },
+  async suggestions(c, j) { if (supprime(j.operations)) throw refus(403, 'Seul un administrateur peut supprimer une fiche'); return { id: S.proposer(donnees(), { auteur: c.id === FAMILLE ? j.auteur : c.nom, compte: c.id, message: j.message, operations: j.operations }) } },
   async decision(c, j) {
     niveau(c, 'editeur'); if (j.action === 'accepter') S.accepter(j.id, charger(s), c.nom, x => enregistrer(s, x.operations, {}, { auteur: x.auteur, compte: x.compte, valide_par: c.nom, origine: 'suggestion' })), lieux.lancer()
     else if (j.action === 'refuser') S.refuser(j.id, charger(s), c.nom, j.motif ?? ''); else throw refus(400, 'Action inconnue'); return { ok: true }

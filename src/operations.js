@@ -109,6 +109,16 @@ function relier(d, de, vers) {
 // Texte de comparaison : l'ordre des champs, les listes vides et les coordonnées GPS (calculées à part) ne font pas une différence
 export const canon = x => JSON.stringify(x ?? null, (k, v) => k === 'gps' || (Array.isArray(v) && !v.length) ? undefined : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v)
 const pareil = (a, b) => canon(a) === canon(b)
+export const albumsDe = (d, id) => (d.photos || []).filter(a => a.photos.some(f => f.personnes.includes(id))).map(a => a.id)
+// Tout ce qui perdrait son sens sans cette fiche, en clair
+function liensDe(d, id) {
+  const L = [], present = (x, ou) => { if (x?.participants?.some(y => y.personne === id)) L.push(ou) }
+  if (d.site?.pierre === id) L.push('racine du site'); for (const a of d.graphe.arbres) if (a.racine === id) L.push(`racine de l’arbre « ${a.titre} »`)
+  for (const u of d.graphe.unions) { if (u.conjoints.includes(id)) L.push(`conjoint dans l’union ${u.id}`); if (u.enfants.includes(id)) L.push(`enfant dans l’union ${u.id}`); for (const k of ['mariage', 'divorce']) present(u[k], `présent au ${k} de l’union ${u.id}`) }
+  for (const p of Object.values(d.personnes)) if (p.id !== id) for (const k of FAITS) present(p[k], `présent chez ${p.id} (${k})`)
+  for (const [k, nom] of [['evenements', 'évènement'], ['memoires', 'souvenir'], ['questions', 'question']]) for (const x of d[k] || []) if (x.personnes?.includes(id)) L.push(`${nom} « ${x.titre || x.id} »`)
+  return L
+}
 // Applique une opération à d. op.avant = état connu de l’auteur : s’il a changé depuis, on refuse plutôt que d’écraser.
 export function appliquer(d, op, { ecraser = false } = {}) {
   const verif = (actuel, quoi) => exiger(ecraser || pareil(actuel, op.avant), `« ${quoi} » a changé depuis cette modification : à reprendre à la main`)
@@ -123,6 +133,14 @@ export function appliquer(d, op, { ecraser = false } = {}) {
     verif(d.personnes[p.id], p.id); exiger(ecraser || pareil(d.personnes[op.id], op.retiree), `« ${op.id} » a changé depuis cette modification : à reprendre à la main`)
     const essai = { ...d, personnes: { ...d.personnes, [p.id]: p } }; delete essai.personnes[op.id]; const { touchees, albums } = relier(essai, op.id, p.id); validerTout(essai); Object.assign(d, essai)
     return { personnes: [...new Set([p.id, ...touchees])], albums, retirees: [op.id], questions: true, memoires: true }
+  }
+  // suppression d'une fiche, réservée aux administrateurs : refusée tant qu'un lien en dépend, sauf l'identification sur les photos d'album, retirée avec elle
+  if (op.type === 'personne-supprimer') {
+    const id = op.id; exiger(typeof id === 'string' && connue(d, id), 'Fiche introuvable'); verif(d.personnes[id], id)
+    const liens = liensDe(d, id); exiger(!liens.length, `« ${id} » ne peut pas être supprimée, il faut d’abord la détacher : ${liens.join(' ; ')}`)
+    const albums = albumsDe(d, id); d.photos = d.photos?.map(a => albums.includes(a.id) ? { ...a, photos: a.photos.map(f => ({ ...f, personnes: f.personnes.filter(i => i !== id) })) } : a)
+    d.personnes = { ...d.personnes }; delete d.personnes[id]; d.graphe = { ...d.graphe, noeuds: d.graphe.noeuds.filter(i => i !== id) }
+    return { albums, supprimees: [id] }
   }
   if (op.type === 'union') {
     const u = op.valeur; validerUnion(u, d); const i = d.graphe.unions.findIndex(x => x.id === u.id); verif(d.graphe.unions[i], u.id)
