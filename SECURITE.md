@@ -10,7 +10,7 @@
 
 ## Installation
 
-**Sur un VPS OVH, `just infra` puis `just deploy` font tout cela : voir [infra/README.md](infra/README.md).** Ce qui suit décrit la même chose à la main.
+**Sur un VPS, `just infra` puis `just deploy` font tout cela : voir [infra/README.md](infra/README.md).** Ce qui suit décrit la même chose à la main.
 
 Un petit serveur (2 Go de mémoire : chaque connexion en demande 128 Mo, quatre à la fois au plus), un nom de domaine, Docker. Le serveur n’a pas besoin du dépôt du code. `/srv/genealogie` contient :
 

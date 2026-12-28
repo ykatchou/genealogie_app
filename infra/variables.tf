@@ -37,7 +37,7 @@ variable "vps_ipv6" {
 }
 
 variable "ssh_utilisateur" {
-  description = "Compte SSH du VPS, avec sudo sans mot de passe : debian ou ubuntu chez OVH"
+  description = "Compte SSH du VPS, avec sudo sans mot de passe : debian ou ubuntu chez OVH, root chez IONOS"
   type        = string
   default     = "debian"
   validation {

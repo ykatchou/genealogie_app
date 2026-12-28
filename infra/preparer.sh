@@ -8,7 +8,7 @@ apt_() { apt-get -o DPkg::Lock::Timeout=300 -qq "$@"; }
 
 echo '— Docker, depuis son dépôt officiel'
 apt_ update
-apt_ install -y ca-certificates curl ufw unattended-upgrades >/dev/null
+apt_ install -y ca-certificates curl sudo ufw unattended-upgrades >/dev/null
 install -m 0755 -d /etc/apt/keyrings
 curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o /etc/apt/keyrings/docker.asc
 chmod a+r /etc/apt/keyrings/docker.asc

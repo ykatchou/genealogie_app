@@ -1,10 +1,10 @@
-# Mise en production sur un VPS OVH
+# Mise en production sur un VPS (OVH, IONOS…)
 
 Terraform prépare le serveur et, si on veut, le DNS ; `just deploy` met en ligne une version. Le VPS est commandé à la main : rien ici ne peut le créer, le réinstaller ni le résilier. **Le dépôt est public** : `terraform.tfvars` et l'état de Terraform (adresse du serveur, domaine) restent sur cet ordinateur, à sauvegarder à part.
 
 ## Une seule fois
 
-1. **VPS** : Debian 13 ou Ubuntu 24.04, 2 Go de mémoire ou plus, avec sa clé SSH publique choisie à la commande. S'il a été livré avec un mot de passe : se connecter une fois pour le changer, puis `ssh-copy-id debian@<adresse>`.
+1. **VPS** : Debian 13 ou Ubuntu 24.04, 2 Go de mémoire ou plus, avec sa clé SSH publique choisie à la commande. S'il a été livré avec un mot de passe : se connecter une fois pour le changer, puis `ssh-copy-id debian@<adresse>`. Chez IONOS, le compte est `root` (`ssh_utilisateur = "root"`), et le pare-feu de l'espace client doit laisser passer 80 et 443.
 2. **Première connexion à la main** : `ssh debian@<adresse>`, pour vérifier et enregistrer l'empreinte du serveur. Les scripts refusent un serveur inconnu.
 3. **Réglages** : `cp infra/terraform.tfvars.example infra/terraform.tfvars`, puis le remplir.
 4. `just infra-plan`, puis `just infra` : prépare le serveur, sans clé OVH.
