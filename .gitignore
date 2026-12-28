@@ -1,0 +1,9 @@
+# données et réglages : dans leur propre dépôt, jamais avec le code
+donnees/
+sites/
+*.zip
+.env
+dist/
+node_modules/
+.cache/
+.DS_Store

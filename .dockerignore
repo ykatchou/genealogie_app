@@ -1,0 +1,5 @@
+# rien n'entre dans l'image, sauf le code
+*
+!package.json
+!src
+!scripts

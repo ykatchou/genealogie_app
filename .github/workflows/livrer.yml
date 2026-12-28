@@ -1,0 +1,29 @@
+# À chaque envoi sur main : fabrique l'image du code, lance les tests dedans, puis la publie sur ghcr.io. Le serveur la récupère de lui-même.
+name: Livrer
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions:
+  contents: read
+  packages: write
+concurrency: { group: "livrer-${{ github.ref }}" }
+jobs:
+  livrer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: docker build -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" .
+      - name: Tests dans l'image
+        run: docker run --rm -v "$PWD/tests:/app/tests:ro" "$IMAGE:$GITHUB_SHA" node --test "tests/*.test.mjs"
+      - name: Publication
+        if: github.event_name == 'push'
+        env:
+          JETON: ${{ github.token }}
+        run: |
+          echo "$JETON" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:latest"

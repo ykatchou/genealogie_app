@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; img-src data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>{{titre}}</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/polices.css">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/connexion.js"></script>
+</head>
+<body data-vue="{{sel}}">
+<main class="connexion" id="connexion">
+<div class="entree">
+<h1>Entrez,<br>vous êtes de la famille</h1><p id="aide">Le mot de passe est celui que la famille se partage. Vous ne l’avez pas ? Demandez-le à un proche.</p>
+<form><div id="perso" hidden><label for="id">Identifiant</label><input type="text" id="id" name="id" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+<div class="ligne-champ"><label for="mdp" id="lib">Mot de passe de la famille</label><button type="button" class="discret voir">Afficher</button></div><input type="password" id="mdp" name="mdp" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+<button class="principal">Entrer</button><p class="erreur" role="alert"></p></form>
+<p><button type="button" class="discret" id="bascule">J’ai un compte personnel</button></p>
+</div>
+</main>
+<main class="connexion" id="changer" hidden>
+<div class="entree">
+<h1>Choisissez votre mot de passe</h1><p>Au moins 12 caractères : la pierre est alors toute en couleurs. Une phrase de quelques mots est facile à retenir.</p>
+<form><div class="ligne-champ"><label for="ancien">Mot de passe actuel ou provisoire</label><button type="button" class="discret voir">Afficher</button></div><input type="password" id="ancien" name="ancien" autocomplete="current-password" required>
+<label for="nouveau">Nouveau mot de passe</label><input type="password" id="nouveau" name="nouveau" autocomplete="new-password" minlength="12" maxlength="200" required>
+<label for="encore">Le même, encore une fois</label><input type="password" id="encore" name="encore" autocomplete="new-password" required>
+<button class="principal">Enregistrer</button><p class="erreur" role="alert"></p></form>
+</div>
+</main>
+</body>
+</html>

@@ -1,0 +1,80 @@
+# Mise en ligne : voir SECURITE.md. Ce fichier et .env suffisent sur le serveur : le code est dans l'image, les données dans DONNEES.
+# Seul Caddy est joignable de l'extérieur.
+name: genealogie
+
+services:
+  site:
+    image: "${IMAGE:?indiquer IMAGE dans .env}:${VERSION:-latest}" # fabriquée par .github/workflows/livrer.yml
+    user: "${UTILISATEUR:-1000:1000}"
+    restart: unless-stopped
+    init: true
+    environment:
+      ORIGINE: "https://${DOMAINE:?indiquer DOMAINE dans .env}"
+      PORT: "4321"
+      ECOUTE: 0.0.0.0 # dans le conteneur seulement : le port n'est pas publié
+      PROXY: "1"
+      HOME: /tmp
+      TZ: Europe/Paris
+      # les commits automatiques, sans rien régler dans git
+      GIT_AUTHOR_NAME: Site de généalogie
+      GIT_AUTHOR_EMAIL: site@localhost
+      GIT_COMMITTER_NAME: Site de généalogie
+      GIT_COMMITTER_EMAIL: site@localhost
+      GIT_CONFIG_COUNT: "2"
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: "*"
+      GIT_CONFIG_KEY_1: commit.gpgsign
+      GIT_CONFIG_VALUE_1: "false"
+    # seules les données s'écrivent : fiches, leur historique git, réglages, et .cache/ (bases d'adresses)
+    volumes:
+      - { type: bind, source: "${DONNEES:-./donnees}", target: /donnees, bind: { create_host_path: false } }
+    tmpfs: [/tmp]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1500m
+    pids_limit: 200
+    healthcheck: # toute réponse compte, même un refus : le site n'accepte que son propre nom de domaine
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4321/').then(() => process.exit(0), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+    logging: &journaux
+      options: { max-size: 10m, max-file: "3" }
+
+  caddy: # https, certificats compris
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      site: { condition: service_healthy }
+    configs: [{ source: caddy, target: /etc/caddy/Caddyfile }]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - certificats:/data
+      - reglages:/config
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    logging: *journaux
+
+configs:
+  caddy:
+    content: |
+      ${DOMAINE} {
+        encode zstd gzip
+        request_body {
+          max_size 45MB
+        }
+        reverse_proxy site:4321
+      }
+
+networks:
+  default:
+    enable_ipv6: true # sans cela, tous les visiteurs en IPv6 auraient la même adresse, et la même limite d'essais
+
+volumes:
+  certificats:
+  reglages:

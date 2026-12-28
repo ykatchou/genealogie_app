@@ -1,0 +1,14 @@
+{
+  "name": "genealogie-app",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "serveur": "node scripts/serveur.mjs",
+    "construire": "node scripts/construire.mjs",
+    "valider": "node scripts/valider.mjs",
+    "appliquer": "node scripts/appliquer.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}
