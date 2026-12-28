@@ -47,5 +47,7 @@ export function ouvrirRecherche(cache, { telecharger = telechargerFichier } = {}
   }
   // exactement le calcul fait après l'enregistrement
   const verifier = async texte => (await situer([interpreter(texte)], { cache, telecharger }))[0]
-  return { proposer, verifier }
+  // les lieux nouveaux des fiches, tous ensemble
+  const placer = textes => situer(textes.map(interpreter), { cache, telecharger, dire: m => console.error(m) })
+  return { proposer, verifier, placer }
 }

@@ -82,8 +82,18 @@ test('journal : versions, avant et après, altération et modification à la mai
     const op = { type: 'personne', avant: { nom: 'mensonge' }, valeur: P('a', 'Neuf') }, det = J.decrire(d, op); appliquer(d, op, { ecraser: true }); assert.equal(det.avant.nom, 'Test')
     J.ajouter(f, { auteur: 'Zoé', origine: 'test', operations: [det], etat: J.empreinte(d) }); assert.equal(J.rattraper(f, d), null)
     assert.deepEqual(differences(det.avant, det.apres), [['Nom', 'Test', 'Neuf']])
-    d.personnes.b.nom = 'Main'; assert.match(J.rattraper(f, d).origine, /hors du site/); const L = J.lire(f); assert.deepEqual(L.map(e => e.version), [1, 2, 3]); J.verifierJournal(L)
+    d.personnes.b.nom = 'Main'; const main = J.rattraper(f, d); assert.equal(main.origine, 'fichiers modifiés hors du site'); assert.deepEqual(main.operations.map(o => [o.type, o.id, o.avant.nom, o.apres.nom]), [['personne', 'b', 'Test', 'Main']]); const L = J.lire(f); assert.deepEqual(L.map(e => e.version), [1, 2, 3]); J.verifierJournal(L)
     fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('Zoé', 'Luc')); assert.throws(() => J.ajouter(f, {}), /altéré à la ligne 2/)
+  } finally { fs.rmSync(dir, { recursive: true }) }
+})
+test('journal : fiche retirée et position corrigée à la main notées avec leur contenu ; sans copie de l’état, notées sans détail', async () => {
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), J = await import('../scripts/lib/journal.mjs'), { ecrireLieux } = await import('../scripts/lib/lieux.mjs')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-')), f = path.join(dir, 'j.jsonl'), T = path.join(dir, 'lieux.json'), d = { ...base(), photos: [] }, g = lat => ({ lat, lon: 2, precision: 'commune', ville: 'X' })
+  try {
+    ecrireLieux(T, { X: g(48) }); J.rattraper(f, d); ecrireLieux(T, { X: g(48), Perdu: null }); assert.equal(J.rattraper(f, d), null, 'un lieu introuvable ne change rien')
+    ecrireLieux(T, { X: g(47) }); assert.deepEqual(J.rattraper(f, d).operations, [{ type: 'lieu', id: 'X', avant: g(48), apres: g(47) }]); assert.equal(J.rattraper(f, d), null)
+    const b = d.personnes.b; delete d.personnes.b; const [o] = J.rattraper(f, d).operations.filter(o => o.type === 'personne-supprimer'); assert.equal(o.avant.nom, b.nom); assert.equal(o.apres, null)
+    fs.rmSync(path.join(dir, '.etat.json.gz')); d.personnes.a.nom = 'Main'; const e = J.rattraper(f, d); assert.match(e.origine, /sans détail/); assert.deepEqual(e.operations, []); J.verifierJournal(J.lire(f))
   } finally { fs.rmSync(dir, { recursive: true }) }
 })
 test('export complet : version et date dans le nom et les documents, contacts des vivants', async () => {

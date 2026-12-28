@@ -4,11 +4,13 @@
 
 1. **Changer les mots de passe.** En ligne, le serveur refuse tout mot de passe de moins de 12 caractères : choisir quatre mots sans rapport avec la famille. Page « Utilisateurs », ou `node scripts/compte.mjs <identifiant> --mdp`.
 2. **Ne pas publier `dist/`** en plus du serveur : c’est une seconde porte, dont on peut essayer les mots de passe hors ligne, sans limite. S’il le faut, `MOT_DE_PASSE` doit être une longue phrase, différente de celle du serveur.
-3. **Installer Docker** sur le serveur, et suivre ses mises à jour. Node est dans l’image, refaite à chaque livraison.
-4. **Décider de ce que voit la famille.** Le mot de passe commun donne tout : adresses, téléphones et dates de naissance des vivants, enfants compris, et l’export complet. Demander l’accord des personnes concernées et retirer celles qui le souhaitent.
-5. **Activer la double authentification sur GitHub** : le dépôt des données, s’il y est envoyé, est en clair.
+3. **Installer Docker** sur le serveur, et suivre ses mises à jour. Node est dans l’image, refaite à chaque livraison et chaque lundi. Elle ne contient ni shell, ni npm, ni git : `docker compose exec site sh` ne marche pas, `docker compose exec site node …` si.
+4. **Décider de ce que voit la famille.** Le mot de passe commun donne tout : adresses, téléphones et dates de naissance des vivants, enfants compris, et la sauvegarde complète, avec le journal : on y lit aussi ce qui a été corrigé ou supprimé. Une copie déjà téléchargée ne se rattrape pas. Demander l’accord des personnes concernées et retirer celles qui le souhaitent.
+5. **Activer la double authentification sur GitHub** : qui contrôle le compte contrôle le code installé sur le serveur, donc les données.
 
 ## Installation
+
+**Sur un VPS OVH, `just infra` puis `just deploy` font tout cela : voir [infra/README.md](infra/README.md).** Ce qui suit décrit la même chose à la main.
 
 Un petit serveur (2 Go de mémoire : chaque connexion en demande 128 Mo, quatre à la fois au plus), un nom de domaine, Docker. Le serveur n’a pas besoin du dépôt du code. `/srv/genealogie` contient :
 
@@ -34,20 +36,20 @@ Les scripts se lancent dans le conteneur : `docker compose exec site node script
 */5 * * * * cd /srv/genealogie && docker compose pull -q site && docker compose up -d --quiet-pull site
 ```
 
-Le site ne redémarre que si l’image a changé ; tout le monde doit alors se reconnecter. Pour revenir en arrière : `VERSION=<identifiant du commit>` dans `.env`. Un changement de `compose.yaml` se copie à la main.
+Le site ne redémarre que si l’image a changé, donc aussi après la reconstruction du lundi ; tout le monde doit alors se reconnecter. Pour revenir en arrière : `VERSION=<identifiant du commit>` dans `.env`. Un changement de `compose.yaml` se copie à la main, ou part avec `just deploy`.
 
-## Synchroniser et sauvegarder les données
+## Récupérer et sauvegarder les données
 
-En ligne, chaque modification fait un commit dans `donnees/<famille>`, **sur le serveur**. L’ordinateur échange avec lui par SSH, sans passer par GitHub. Une fois sur le serveur : `git -C /srv/genealogie/donnees/<famille> config receive.denyCurrentBranch updateInstead`. Une fois sur l’ordinateur : `git -C donnees/<famille> remote add serveur genealogie@famille.example:/srv/genealogie/donnees/<famille>`. Ensuite, `just synchro`. L’utilisateur SSH doit être le propriétaire des données.
+Les données de référence sont **sur le serveur**. Pour en avoir une copie de travail : télécharger la sauvegarde complète depuis le site, puis `just restaurer fichier.zip <famille>`. L’appli n’utilise pas git ; un ancien dossier `donnees/<famille>/.git` ne sert plus : l’archiver ailleurs, puis le retirer.
 
-- **Ne modifier les fiches qu’en ligne.** Deux journaux qui avancent chacun de leur côté se contredisent, et la synchronisation s’arrête sur un conflit.
-- **Ni git ni les sauvegardes ne contiennent `reglages/`** (comptes, mots de passe, thème, suggestions en attente) : le copier à part, ailleurs que chez l’hébergeur.
+- **Ne modifier les fiches qu’en ligne.** Deux journaux qui avancent chacun de leur côté ne se réunissent pas.
+- **Les sauvegardes ne contiennent pas `reglages/`** (comptes, mots de passe, thème, suggestions en attente) : le copier à part, ailleurs que chez l’hébergeur.
 
 ## Vérifier, puis surveiller
 
 - Sans connexion, `https://famille.example/api/donnees` doit répondre 401 et `http://` renvoyer vers `https://`.
 - `acces.jsonl` : connexions, refus (avec l’adresse), exports, changements de comptes.
-- Sauvegarder chaque semaine, hors du serveur : les données (`just synchro`, ou le zip de la page « Télécharger »), et séparément `reglages/`. Essayer une fois de tout remettre en place.
+- Sauvegarder chaque semaine, hors du serveur : les données (le zip de la page « Télécharger »), et séparément `reglages/`. Essayer une fois de tout remettre en place.
 - En cas de doute : changer le mot de passe de la famille, ce qui ferme toutes ses sessions, puis lire `just journal` et `acces.jsonl`.
 
 ## Limite connue

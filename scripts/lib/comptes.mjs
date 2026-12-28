@@ -1,4 +1,4 @@
-// Comptes du site : reglages/comptes.json (ni dans git, ni dans les sauvegardes).
+// Comptes du site : reglages/comptes.json (jamais dans les sauvegardes).
 // Mot de passe -> HMAC-SHA256 avec le poivre (POIVRE, dans .env, donc hors du fichier) -> scrypt avec un sel propre à chaque compte.
 // Le fichier volé seul ne permet pas d'essayer des mots de passe : il faut aussi le poivre.
 import fs from 'node:fs'

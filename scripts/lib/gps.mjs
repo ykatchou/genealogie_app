@@ -1,20 +1,22 @@
-// Situe les lieux nouveaux après chaque enregistrement. La recherche (2 s, 200 Mo) se fait dans un autre programme, qui n'écrit rien :
-// le site reste disponible, et lui seul écrit la table des lieux.
-import fs from 'node:fs'
-import path from 'node:path'
-import { execFile } from 'node:child_process'
-import { RACINE, charger, lieu } from './site.mjs'
+// Situe les lieux nouveaux après chaque enregistrement. La recherche se fait dans le fil des adresses (lib/adresses.mjs), qui n'écrit rien :
+// le site reste disponible, et lui seul écrit la table des lieux. Chaque position trouvée est notée au journal.
+import { charger, lieu } from './site.mjs'
 import { lireLieux, ecrireLieux, libelles } from './lieux.mjs'
-const chercher = s => new Promise((ok, non) => { const { POIVRE, MOT_DE_PASSE, ...env } = process.env; execFile(process.execPath, [path.join(RACINE, 'scripts/geocoder.mjs'), s, '--json'], { env, maxBuffer: 50e6, timeout: 15 * 60e3 }, (e, t) => { try { if (e) throw e; ok(JSON.parse(t)) } catch (x) { non(x) } }) })
+import { ajouter, rattraper, ecartsLieux } from './journal.mjs'
+// écrit les positions et les note, sans rien laisser passer entre les deux
+export function noterLieux(s, positions, qui) {
+  const F = lieu(s).commun('lieux'), J = lieu(s).commun('journal'), d = charger(s); rattraper(J, d)
+  const A = lireLieux(F), B = { ...A, ...positions }, operations = ecartsLieux(A, B); ecrireLieux(F, B); if (operations.length) ajouter(J, { ...qui, operations }, d)
+}
 
 // verifies : positions déjà calculées pendant la saisie. Elles servent aussitôt, et remplacent un ancien « introuvable »
-export function suivreLieux(s, { fini = () => {}, chercher: trouver = chercher, verifies = new Map() } = {}) {
+export function suivreLieux(s, { fini = () => {}, chercher, verifies = new Map() }) {
   let enCours = false, encore = false; const F = lieu(s).commun('lieux')
+  const qui = { auteur: 'le site', origine: 'positions calculées' }
   const passer = async () => {
-    const T0 = lireLieux(F), L = libelles(charger(s)), prets = L.filter(t => !T0[t] && verifies.get(t)); if (prets.length) { for (const t of prets) T0[t] = verifies.get(t); ecrireLieux(F, T0) }
-    if (L.every(t => Object.hasOwn(T0, t))) return prets.length > 0
-    const R = await trouver(s), T = lireLieux(F); for (const r of R) T[r.texte] = r.gps
-    ecrireLieux(F, T); for (const r of R) if (!r.gps) console.log(`Lieu non situé : ${r.texte} (${r.raison})`)
+    const T0 = lireLieux(F), L = libelles(charger(s)), prets = L.filter(t => !T0[t] && verifies.get(t)); if (prets.length) noterLieux(s, Object.fromEntries(prets.map(t => [t, verifies.get(t)])), qui)
+    const manque = L.filter(t => !Object.hasOwn(T0, t) && !prets.includes(t)); if (!manque.length) return prets.length > 0
+    const R = await chercher(manque); noterLieux(s, Object.fromEntries(R.map(r => [r.texte, r.gps])), qui); for (const r of R) if (!r.gps) console.log(`Lieu non situé : ${r.texte} (${r.raison})`)
     return prets.length + R.length > 0
   }
   const lancer = async () => {

@@ -1,0 +1,6 @@
+# le dépôt est public : ni l'adresse du serveur, ni l'état, ni les clés
+terraform.tfvars
+*.tfstate*
+*.tfplan
+.terraform/
+ovh.conf

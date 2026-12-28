@@ -1,0 +1,10 @@
+# À copier en terraform.tfvars (hors de git).
+domaine  = "famille.example"
+zone_dns = "famille.example" # "" si le DNS n'est pas chez OVH
+vps_ipv4 = "203.0.113.10"
+vps_ipv6 = "" # facultatif
+image    = "ghcr.io/ykatchou/genealogie_app"
+
+ssh_utilisateur = "debian"
+# ssh_port = 22
+# ssh_cle  = "~/.ssh/id_ed25519"

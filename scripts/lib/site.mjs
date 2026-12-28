@@ -5,7 +5,7 @@ import { versFiche, versRelations, versEvenements } from '../../src/gedcomx.js'
 import { RACINE, DONNEES, CACHE, dossier, reglages, rangement, ecrire, copier } from './rangement.mjs'
 import { lireDossier } from './lecture.mjs'
 import { lireLieux, completer } from './lieux.mjs'
-import { lire, ajouter, rattraper, decrire, empreinte, moi } from './journal.mjs'
+import { lire, ajouter, rattraper, decrire, moi } from './journal.mjs'
 
 export { RACINE, DONNEES, CACHE, dossier, reglages }
 export const sites = () => fs.existsSync(DONNEES) ? fs.readdirSync(DONNEES, { withFileTypes: true }).filter(e => e.isDirectory() && fs.existsSync(dossier(e.name, 'commun'))).map(e => e.name) : []
@@ -47,8 +47,8 @@ export function enregistrer(s, ops, options, qui = {}) {
   ecrire(R.commun('relations'), versRelations(d.graphe.unions)); ecrire(R.commun('evenements'), versEvenements(d)); if (retirees.size) ecrire(R.commun('arbres'), d.graphe.arbres); if (albums.size) ecrire(R.commun('albums'), d.photos); if (questions) ecrire(R.commun('questions'), d.questions); if (memoires) ecrire(R.commun('souvenirs'), d.memoires)
   for (const i of retirees.keys()) fs.rmSync(R.chez.personne(i), { recursive: true })
   if (copies.size || retirees.size) R.oublier()
-  ajouter(J, { auteur: moi(), origine: 'commande', ...qui, operations: details, etat: empreinte(d) })
-  return d
+  // l'état noté est celui des fichiers relus : la prochaine lecture doit donner exactement le même
+  const e = charger(s); ajouter(J, { auteur: moi(), origine: 'commande', ...qui, operations: details }, e); return e
 }
 export function verifier(s) {
   const R = lieu(s), d = charger(s); validerTout(d)

@@ -15,20 +15,10 @@ services:
       PROXY: "1"
       HOME: /tmp
       TZ: Europe/Paris
-      # les commits automatiques, sans rien régler dans git
-      GIT_AUTHOR_NAME: Site de généalogie
-      GIT_AUTHOR_EMAIL: site@localhost
-      GIT_COMMITTER_NAME: Site de généalogie
-      GIT_COMMITTER_EMAIL: site@localhost
-      GIT_CONFIG_COUNT: "2"
-      GIT_CONFIG_KEY_0: safe.directory
-      GIT_CONFIG_VALUE_0: "*"
-      GIT_CONFIG_KEY_1: commit.gpgsign
-      GIT_CONFIG_VALUE_1: "false"
-    # seules les données s'écrivent : fiches, leur historique git, réglages, et .cache/ (bases d'adresses)
+    # seules les données s'écrivent : fiches, journal, réglages, et .cache/ (bases d'adresses)
     volumes:
       - { type: bind, source: "${DONNEES:-./donnees}", target: /donnees, bind: { create_host_path: false } }
-    tmpfs: [/tmp]
+    tmpfs: ["/tmp:size=64m,mode=1777,noexec,nosuid,nodev"]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -48,7 +38,17 @@ services:
     restart: unless-stopped
     depends_on:
       site: { condition: service_healthy }
-    configs: [{ source: caddy, target: /etc/caddy/Caddyfile }]
+    # réglages passés à Caddy sur son entrée : Compose ne sait pas poser un fichier dans un conteneur en lecture seule
+    entrypoint: ["/bin/sh", "-c", "exec caddy run --adapter caddyfile --config - <<FIN\n$$REGLAGES\nFIN"]
+    environment:
+      REGLAGES: |
+        ${DOMAINE} {
+          encode zstd gzip
+          request_body {
+            max_size 45MB
+          }
+          reverse_proxy site:4321
+        }
     ports: ["80:80", "443:443", "443:443/udp"]
     volumes:
       - certificats:/data
@@ -59,17 +59,6 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m
     logging: *journaux
-
-configs:
-  caddy:
-    content: |
-      ${DOMAINE} {
-        encode zstd gzip
-        request_body {
-          max_size 45MB
-        }
-        reverse_proxy site:4321
-      }
 
 networks:
   default:

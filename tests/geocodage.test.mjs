@@ -80,10 +80,11 @@ test('saisie : chaque proposition se place sur la carte, à l’endroit annoncé
   } finally { fs.rmSync(d, { recursive: true }) }
 })
 test('une position vérifiée pendant la saisie sert aussitôt, et remplace un ancien « introuvable »', async () => {
-  const { suivreLieux } = await import('../scripts/lib/gps.mjs'), { lireLieux, ecrireLieux } = await import('../scripts/lib/lieux.mjs'), { lieu, dossier } = await import('../scripts/lib/site.mjs'), { ecrire } = await import('../scripts/lib/rangement.mjs'), { versFiche } = await import('../src/gedcomx.js')
+  const { suivreLieux } = await import('../scripts/lib/gps.mjs'), { lireLieux, ecrireLieux } = await import('../scripts/lib/lieux.mjs'), { lieu, dossier, charger } = await import('../scripts/lib/site.mjs'), { lire, rattraper } = await import('../scripts/lib/journal.mjs'), { ecrire } = await import('../scripts/lib/rangement.mjs'), { versFiche } = await import('../src/gedcomx.js')
   const F = lieu('x').commun('lieux'), g = { lat: 48, lon: 2, precision: 'commune', ville: 'Saint-Exemple' }; try {
     ecrire(lieu('x').fiche('a'), versFiche({ id: 'a', nom: 'T', prenom: 'A', naissance: { lieu: 'Avant' }, deces: { lieu: 'Neuf' } })); ecrireLieux(F, { Avant: null })
     let fini = 0; await suivreLieux('x', { verifies: new Map([['Avant', g], ['Neuf', g]]), chercher: () => assert.fail('déjà vérifiés'), fini: () => fini++ }).lancer(); assert.equal(fini, 1); assert.deepEqual(lireLieux(F), { Avant: g, Neuf: g })
+    const J = lire(lieu('x').commun('journal')); assert.deepEqual(J.at(-1).operations.map(o => [o.type, o.id, o.avant, o.apres.lat]), [['lieu', 'Avant', null, 48], ['lieu', 'Neuf', null, 48]]); assert.equal(rattraper(lieu('x').commun('journal'), charger('x')), null)
   } finally { fs.rmSync(dossier('x'), { recursive: true, force: true }) }
 })
 test('dates saisies : lues en toutes lettres, jours impossibles refusés', async () => {

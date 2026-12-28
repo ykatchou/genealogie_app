@@ -1,6 +1,6 @@
 // Historique lisible : ce qui change entre deux états d'une fiche, et la page du journal
 import { h, norm, nomComplet, dateCourte } from './outils.js'
-const NOMS = { nom: 'Nom', prenom: 'Prénom', prenoms: 'Prénoms', sexe: 'Sexe', naissance: 'Naissance', deces: 'Décès', professions: 'Métiers', notes: 'Notes', photos: 'Photos', conjoints: 'Conjoints', enfants: 'Enfants', statut: 'Statut', mariage: 'Mariage', divorce: 'Divorce', titre: 'Titre', texte: 'Texte', date: 'Date', personnes: 'Personnes', 'contact.adresses': 'Adresses', 'contact.telephones': 'Téléphones', 'contact.courriels': 'Courriels', 'contact.liens': 'Liens' }
+const NOMS = { nom: 'Nom', prenom: 'Prénom', prenoms: 'Prénoms', sexe: 'Sexe', naissance: 'Naissance', deces: 'Décès', professions: 'Métiers', notes: 'Notes', photos: 'Photos', conjoints: 'Conjoints', enfants: 'Enfants', statut: 'Statut', mariage: 'Mariage', divorce: 'Divorce', titre: 'Titre', texte: 'Texte', date: 'Date', personnes: 'Personnes', 'contact.adresses': 'Adresses', 'contact.telephones': 'Téléphones', 'contact.courriels': 'Courriels', 'contact.liens': 'Liens', lat: 'Latitude', lon: 'Longitude', precision: 'Précision', ville: 'Commune' }
 const plat = o => Object.fromEntries(Object.entries(o || {}).flatMap(([k, v]) => k === 'contact' && v ? Object.entries(v).map(([c, x]) => ['contact.' + c, x]) : [[k, v]]))
 const vide = v => v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)
 export function enTexte(v, nom = i => i) {
@@ -17,12 +17,12 @@ export function differences(avant, apres, nom) {
   const L = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => !['id', 'maj'].includes(k) && !(vide(a[k]) && vide(b[k])) && sansGps(a[k]) !== sansGps(b[k])).map(k => [NOMS[k] || k, enTexte(a[k], nom), enTexte(b[k], nom)])
   if (g[0] !== g[1]) L.push(['Coordonnées GPS', ...g]); return L
 }
-const TYPES = { personne: 'Fiche', fusion: 'Fiches réunies', union: 'Union', evenement: 'Évènement', 'evenement-supprimer': 'Évènement supprimé', 'question-supprimer': 'Point à préciser réglé', album: 'Album', photo: 'Photo ajoutée' }
+const TYPES = { personne: 'Fiche', fusion: 'Fiches réunies', union: 'Union', evenement: 'Évènement', 'evenement-supprimer': 'Évènement supprimé', 'question-supprimer': 'Point à préciser réglé', album: 'Album', photo: 'Photo ajoutée', lieu: 'Position sur la carte', souvenir: 'Souvenir', arbres: 'Liste des arbres', 'personne-supprimer': 'Fiche supprimée', 'union-supprimer': 'Union supprimée', 'album-supprimer': 'Album supprimé', 'souvenir-supprimer': 'Souvenir supprimé' }
 // titre et tableau avant / après d'une opération ; ops : les opérations voisines, qui créent peut-être des personnes citées
 export function rendu(D, ops = []) {
   const nom = i => { const p = D.personnes[i] || ops.find(o => o.type === 'personne' && o.id === i)?.apres; return p ? nomComplet(p) : i }
-  const titreDe = o => { const v = o.apres || o.avant || {}; return o.type === 'union' ? (v.conjoints || []).map(nom).join(' et ') : ['personne', 'fusion'].includes(o.type) ? nomComplet(v) : v.titre || v.texte || o.id }
-  const operation = o => h('div.changement', {}, h('p', {}, `${TYPES[o.type] || o.type} : `, (o.type === 'personne' && D.personnes[o.id]) || (o.type === 'fusion' && D.personnes[o.apres.id]) ? h('a', { href: '#/p/' + (o.type === 'fusion' ? o.apres.id : o.id) }, titreDe(o)) : titreDe(o), o.avant || o.type === 'photo' ? '' : ' (création)'),
+  const titreDe = o => { const v = o.apres || o.avant || {}; return o.type === 'lieu' ? o.id : o.type === 'arbres' ? '' : ['union', 'union-supprimer'].includes(o.type) ? (v.conjoints || []).map(nom).join(' et ') : ['personne', 'personne-supprimer', 'fusion'].includes(o.type) ? nomComplet(v) : v.titre || v.texte || o.id }
+  const operation = o => h('div.changement', {}, h('p', {}, `${TYPES[o.type] || o.type} : `, (o.type === 'personne' && D.personnes[o.id]) || (o.type === 'fusion' && D.personnes[o.apres.id]) ? h('a', { href: '#/p/' + (o.type === 'fusion' ? o.apres.id : o.id) }, titreDe(o)) : titreDe(o), o.avant || ['photo', 'lieu'].includes(o.type) ? '' : ' (création)'),
     o.type === 'photo' ? null : h('table', {}, h('thead', {}, h('tr', {}, ['Champ', 'Avant', 'Après'].map(t => h('th', {}, t)))), h('tbody', {}, differences(o.avant, o.apres, nom).map(([c, a, b]) => h('tr', {}, h('th', {}, c), h('td', {}, a || '—'), h('td', {}, b || '—'))))))
   return { nom, titreDe, operation }
 }

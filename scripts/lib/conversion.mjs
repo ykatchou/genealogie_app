@@ -5,7 +5,7 @@ import { FAITS, fichiers, lireLieux, lieuxDe } from '../../src/gedcomx.js'
 import { canon } from '../../src/operations.js'
 import { rangement, json, ecrire, copier, visibles } from './rangement.mjs'
 import { lireDossier } from './lecture.mjs'
-import { ajouter, lire, verifierJournal, empreinte, moi } from './journal.mjs'
+import { ajouter, lire, verifierJournal, moi } from './journal.mjs'
 const exiger = (c, m) => { if (!c) throw new Error(m) }
 
 // Range un site « à plat » (data/, photos/, documents/) par personne, dans l'ancien format. Copie tout, ne retire rien de la source.
@@ -53,10 +53,9 @@ export function convertir(de, vers, { prives = de } = {}) {
   for (const f of medias) copier(path.join(de, f), path.join(vers, f))
   const { sources, ...site } = d.site; ecrire(path.join(vers, 'reglages/site.json'), site); fs.chmodSync(path.join(vers, 'reglages'), 0o700)
   for (const f of ['.env', 'comptes.json', 'acces.jsonl', ...arbre(prives, 'suggestions')]) if (fs.existsSync(path.join(prives, f))) copier(path.join(prives, f), path.join(vers, 'reglages', f))
-  fs.writeFileSync(path.join(vers, '.gitignore'), '# réglages et mots de passe : jamais dans l’historique ni dans les sauvegardes\nreglages/\nexports/\n*.tmp\n.DS_Store\n')
   // relecture : rien n'a changé, sauf la forme
   const e = lireDossier(vers); for (const k of ['personnes', 'graphe', 'evenements', 'memoires', 'photos', 'questions']) for (const i of new Set([...Object.keys(d[k]), ...Object.keys(e[k])])) exiger(canon(d[k][i]) === canon(e[k][i]), `${k}/${i} diffère après conversion`)
   exiger(canon(T) === canon(lireLieux(json(R.commun('lieux')))), 'Les lieux diffèrent après conversion'); for (const f of medias) exiger(fs.statSync(path.join(de, f)).size === fs.statSync(path.join(vers, f)).size, `${f} : copie incomplète`)
-  ajouter(R.commun('journal'), { auteur: moi(), origine: 'passage au format GEDCOM X', operations: [], etat: empreinte(e) })
+  ajouter(R.commun('journal'), { auteur: moi(), origine: 'passage au format GEDCOM X', operations: [] }, e)
   return { personnes: Object.keys(d.personnes).length, unions: d.graphe.unions.length, fichiers: medias.length, contredites }
 }

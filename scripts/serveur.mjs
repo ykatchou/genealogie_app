@@ -7,7 +7,6 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { RACINE, choisir, dossier, reglages, chargerEnv, charger, enregistrer, MIME, lieu } from './lib/site.mjs'
 import { lire, verifierJournal, rattraper } from './lib/journal.mjs'
-import { sauver } from './lib/depot.mjs'
 import { suivreLieux } from './lib/gps.mjs'
 import { ouvrirSuggestions } from './lib/suggestions.mjs'
 import { ouvrirComptes, ROLES, FAMILLE, LONGUEUR } from './lib/comptes.mjs'
@@ -46,21 +45,19 @@ const corps = (q, max) => new Promise((ok, non) => {
   const t = []; let n = 0; q.on('data', c => { n += c.length; if (n > max) { non(refus(413, 'Envoi trop lourd')); q.destroy() } else t.push(c) }); q.on('error', non); q.on('end', () => { try { const j = JSON.parse(Buffer.concat(t)); j && typeof j === 'object' ? ok(j) : non(refus(400, 'JSON attendu')) } catch { non(refus(400, 'JSON invalide')) } })
 })
 const niveau = (c, role) => { if (ROLES.indexOf(c.role) < ROLES.indexOf(role)) throw refus(403, 'Votre compte ne permet pas cette action') }
-// un commit local par version ; en cas d'échec, la modification est quand même enregistrée et part avec le commit suivant
-const commit = () => { sauver(dossier(s), '.').then(m => m && console.log('Commit : ' + m), e => console.error('Modification enregistrée, mais pas commitée : ' + e.message)) }
 // relire 3 500 fiches bloque le serveur un instant : la lecture sert pendant 3 secondes, sauf modification
 let lues = null
 const verifies = new Map(), A = ouvrirAdresses(), libelle = j => { const t = typeof j.texte === 'string' ? j.texte.trim() : ''; if (!t || t.length > 200) throw refus(400, 'Lieu invalide'); return t }
-const lieux = suivreLieux(s, { verifies, fini: () => { lues = null; commit() } })
+const lieux = suivreLieux(s, { verifies, fini: () => { lues = null }, chercher: L => A.placer(L) })
 // le journal ne fait que grandir : sa taille dit si les données ont changé, même depuis une autre commande ; la table des lieux change à part
 const LIEUX = lieu(s).commun('lieux'), repere = () => `${fs.statSync(JOURNAL).size}-${fs.existsSync(LIEUX) ? Math.round(fs.statSync(LIEUX).mtimeMs) : 0}`
 const donnees = () => (lues && lues.r === repere() && Date.now() - lues.t < 3000 ? lues : lues = { r: repere(), d: charger(s), t: Date.now() }).d
 const POST = {
-  async operations(c, j) { niveau(c, 'editeur'); enregistrer(s, j.operations, {}, { auteur: c.nom, compte: c.id, origine: 'site' }); commit(); lieux.lancer(); return { ok: true } },
+  async operations(c, j) { niveau(c, 'editeur'); enregistrer(s, j.operations, {}, { auteur: c.nom, compte: c.id, origine: 'site' }); lieux.lancer(); return { ok: true } },
   // compte de la famille : le nom est celui que la personne a saisi, donc déclaré
   async suggestions(c, j) { return { id: S.proposer(donnees(), { auteur: c.id === FAMILLE ? j.auteur : c.nom, compte: c.id, message: j.message, operations: j.operations }) } },
   async decision(c, j) {
-    niveau(c, 'editeur'); if (j.action === 'accepter') S.accepter(j.id, charger(s), c.nom, x => enregistrer(s, x.operations, {}, { auteur: x.auteur, compte: x.compte, valide_par: c.nom, origine: 'suggestion' })), commit(), lieux.lancer()
+    niveau(c, 'editeur'); if (j.action === 'accepter') S.accepter(j.id, charger(s), c.nom, x => enregistrer(s, x.operations, {}, { auteur: x.auteur, compte: x.compte, valide_par: c.nom, origine: 'suggestion' })), lieux.lancer()
     else if (j.action === 'refuser') S.refuser(j.id, charger(s), c.nom, j.motif ?? ''); else throw refus(400, 'Action inconnue'); return { ok: true }
   },
   // aide à la saisie : cherchée ici, dans les bases téléchargées. En POST, pour que les adresses n'aillent dans aucun journal de serveur
@@ -80,12 +77,14 @@ const GET = {
   journal: c => { niveau(c, 'editeur'); const L = lire(JOURNAL); verifierJournal(L); return L },
   utilisateurs: c => { niveau(c, 'admin'); return C.liste() }
 }
-// sauvegarde complète, envoyée au fil de la lecture ; elle contient le journal : éditeurs seulement, et une à la fois
-let sauvegarde = false
+// sauvegarde complète, pour tous : chaque copie gardée ailleurs protège les données, et son journal prouve ce qu'elles étaient. Envoyée au fil de la lecture.
+// Les pièces brutes de l'ancien site restent aux éditeurs. Trois envois à la fois, un par compte personnel ; un envoi qui n'avance plus est coupé.
+const envois = []
 async function envoyerSauvegarde(c, q, r) {
-  niveau(c, 'editeur'); if (sauvegarde) throw refus(503, 'Une sauvegarde est déjà en cours. Réessayez dans un instant.')
+  if (envois.length >= 3 || (c.id !== FAMILLE && envois.includes(c.id))) throw refus(503, 'Une sauvegarde est déjà en cours. Réessayez dans un instant.')
   const v = charger(s).version; r.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${nomSauvegarde(s, v)}"` }); if (q.method === 'HEAD') return r.end()
-  sauvegarde = true; noter(c.id, 'export', { format: 'sauvegarde', version: v?.numero }); try { await sauvegarder(dossier(s), r); r.end() } finally { sauvegarde = false }
+  envois.push(c.id); r.setTimeout(60e3, () => r.destroy()); noter(c.id, 'export', { format: 'sauvegarde', version: v?.numero })
+  try { await sauvegarder(dossier(s), r, null, c.role === 'lecteur' ? ['migration'] : []); r.end() } finally { envois.splice(envois.indexOf(c.id), 1) }
 }
 const PUBLICS = ['connexion.js', 'pierre.js', 'style.css', 'polices.css'], page = (f, sel = '') => fs.readFileSync(path.join(RACINE, 'src', f), 'utf8').replaceAll('{{titre}}', 'Site de famille').replace('{{sel}}', sel).replace('{{iterations}}', '0')
 

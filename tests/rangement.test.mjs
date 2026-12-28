@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 // jamais dans les vraies données : le dossier est choisi avant de charger les scripts
 process.env.DONNEES = fs.mkdtempSync(path.join(os.tmpdir(), 'donnees-')); process.on('exit', () => fs.rmSync(process.env.DONNEES, { recursive: true, force: true }))
-const { rangement, json } = await import('../scripts/lib/rangement.mjs'), { ranger, convertir } = await import('../scripts/lib/conversion.mjs'), { charger, enregistrer, verifier, lieu, dossier } = await import('../scripts/lib/site.mjs'), { reunir } = await import('../src/operations.js')
+const { rangement, json } = await import('../scripts/lib/rangement.mjs'), { ranger, convertir } = await import('../scripts/lib/conversion.mjs'), { charger, enregistrer, verifier, lieu, dossier } = await import('../scripts/lib/site.mjs'), { reunir } = await import('../src/operations.js'), { rattraper } = await import('../scripts/lib/journal.mjs')
 // un site de l'ancien format, converti dans DONNEES
 const installer = (brut, d, s) => { const ancien = path.join(d, 'ancien'); ranger(brut, ancien); fs.writeFileSync(path.join(ancien, 'site.json'), JSON.stringify({ id: s, titre: 'Essai', sources: { x: 2000 } })); convertir(ancien, dossier(s)) }
 
@@ -33,6 +33,7 @@ test('enregistrer : la photo va chez la personne, une photo déjà rangée est c
     installer(brut, d, s); const c = charger(s).personnes.c
     enregistrer(s, [{ type: 'photo', fichier: 'c-1.jpg', base64: jpg }, { type: 'personne', avant: c, valeur: { ...c, photos: [{ fichier: 'c-1.jpg' }, { fichier: 'a-1.jpg' }] } }], {}, { auteur: 'Test' })
     assert.deepEqual(fs.readdirSync(path.join(base, 'personnes/c/photos')).sort(), ['a-1.jpg', 'c-1.jpg', 'c-my71b4to0.jpg']); assert.ok(lieu(s).media('c-1.jpg')); verifier(s)
+    enregistrer(s, [{ type: 'personne', valeur: { id: 'bref', nom: 'N', prenom: 'B' } }], {}, { auteur: 'Test' }); assert.equal(rattraper(lieu(s).commun('journal'), charger(s)), null, 'une fiche courte, complétée à la lecture, n’est pas une modification à la main')
     enregistrer(s, [{ type: 'personne', valeur: P('neuf') }], {}, { auteur: 'Test' }); assert.ok(fs.existsSync(path.join(base, 'personnes/neuf/fiche.json')))
     assert.throws(() => enregistrer(s, [{ type: 'photo', fichier: 'seule.jpg', base64: jpg }], {}, { auteur: 'Test' }), /rattachée à aucune/); assert.throws(() => enregistrer(s, [{ type: 'photo', fichier: 'c-1.jpg', base64: jpg }], {}, { auteur: 'Test' }), /existe déjà/)
     fs.writeFileSync(path.join(base, 'personnes/b/documents/acte-1.jpg'), 'autre'); assert.throws(() => verifier(s), /deux exemplaires différents/)

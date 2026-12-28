@@ -61,14 +61,6 @@ importer-config fichier famille:
 restaurer fichier famille:
     node scripts/restaurer.mjs "{{fichier}}" "{{famille}}"
 
-# Commite les fiches modifiées dans le dépôt des données, puis les envoie sur son dépôt distant
-sauver:
-    node scripts/sauver.mjs {{site}}
-
-# Échange les données avec le serveur en ligne (dépôt distant « serveur » des données), dans les deux sens
-synchro:
-    node scripts/synchro.mjs {{site}}
-
 # Affiche le journal des modifications et vérifie qu'il est intact
 journal:
     node scripts/journal.mjs {{site}}
@@ -76,3 +68,30 @@ journal:
 # Lance les tests
 test:
     node --test tests/*.test.mjs
+
+# Montre ce que « just infra » changerait sur le serveur
+infra-plan:
+    terraform -chdir=infra init -input=false >/dev/null
+    terraform -chdir=infra plan
+
+# Prépare le serveur (voir infra/README.md) ; demande confirmation
+infra:
+    terraform -chdir=infra init -input=false >/dev/null
+    terraform -chdir=infra apply
+
+# Fait mener le domaine au serveur, si le DNS est chez OVH ; demande confirmation
+infra-dns:
+    terraform -chdir=infra/dns init -input=false >/dev/null
+    terraform -chdir=infra/dns apply
+
+# Met en ligne l'image publiée par GitHub : la dernière, ou celle d'un commit
+deploy version="latest":
+    infra/deployer.sh version "{{version}}"
+
+# Une seule fois : envoie les données d'une famille sur le serveur, comptes compris ; n'écrase jamais
+deploy-donnees famille:
+    infra/deployer.sh donnees "{{famille}}"
+
+# Suit les journaux du site en ligne
+deploy-journaux:
+    infra/deployer.sh journaux
