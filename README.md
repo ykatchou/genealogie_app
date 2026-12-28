@@ -82,6 +82,8 @@ Un clic sur une pierre de la légende ne garde que cette famille ; on peut en ch
 
 La page « Carte » (menu « Visualisation », avec « Époques » et « Métiers ») montre d’où viennent les familles, chacune dans sa couleur : lieux de naissance, adresses, mariages, décès, ou tout à la fois, avec un filtre par période et par famille. Elle s’ouvre sur tous les lieux, avec un point par ville ; « Dégrouper » montre chaque adresse ou lieu-dit. Depuis une fiche, « Sur la carte » montre les lieux exacts de cette personne.
 
+Le même menu propose « Prénoms » (nuage), « Âges » (âge au décès ; `src/demographie.js`), tous deux filtrés par période et par famille, et « Lien entre deux personnes » (`src/lien.js`) : le chemin le plus court, son nom en français et son dessin. Le bouton « Lien avec… » d’une fiche ouvre cette page avec la personne déjà choisie. Si le chemin le plus court passe par un mariage et qu’il existe aussi un ancêtre commun, les deux sont montrés.
+
 Le site situe lui-même les lieux nouveaux, quelques secondes après chaque enregistrement et au démarrage ; `just geocoder` ne sert plus qu’à revoir les introuvables (`--revoir`).
 
 La table `commun/lieux.json` donne la position de chaque libellé de lieu ou d’adresse : latitude, longitude, `precision` (`adresse`, `rue`, `lieu-dit`, `commune` ou `pays`) et `commune`. Sans position, le lieu est introuvable. Pour corriger une position, modifier cette table, seule à la contenir. `just geocoder --essai` n’écrit rien.

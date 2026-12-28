@@ -4,6 +4,8 @@ import { dessiner, voisin } from './arbre.js'
 import { gemme, pierre, pierreDuSeuil, animer, GEMMES } from './pierre.js'
 import { logoSexe } from './sexe.js'
 import { pageChiffres } from './chiffres.js'
+import { pageDemographie } from './demographie.js'
+import { pageLien } from './lien.js'
 import { preparer, dessinerTout, boiteDe, voisinTout } from './tout.js'
 import { enregistrer, styleSvg, svgArbre, svgTout, excel } from './telecharger.js'
 import { classeur, exportComplet, infosVersion } from './export.js'
@@ -205,7 +207,7 @@ function fiche(id, encart) {
       p.naissance && h('p', {}, `${accord(p, 'Né', 'Née')}${quand(p.naissance)}${lieu(p.naissance)}`, vivant(p) && a !== null ? ` (${a} ans)` : '', doute('naissance')),
       p.deces && h('p', {}, `${accord(p, 'Décédé', 'Décédée')}${quand(p.deces)}${lieu(p.deces)}`, a !== null ? ` (${a} ans)` : '', doute('décès')),
       p.professions?.length ? h('p', {}, p.professions.join(', ')) : null,
-      h('p.actions', {}, h('button.principal', { onclick: () => formulairePersonne(ctx, p) }, COMPTES && !EDITE ? 'Proposer une modification' : 'Modifier la fiche'), h('a.bouton', { href: `#/arbre/${id}/cercle` }, 'Descendance'), h('a.bouton', { href: `#/arbre/${id}/ascendance` }, 'Ascendance'), aUnLieu(D, id) && h('a.bouton', { href: `#/carte/${id}` }, 'Sur la carte'), EDITE && h('a.bouton', { href: '#/journal/' + id }, 'Historique')))),
+      h('p.actions', {}, h('button.principal', { onclick: () => formulairePersonne(ctx, p) }, COMPTES && !EDITE ? 'Proposer une modification' : 'Modifier la fiche'), h('a.bouton', { href: `#/arbre/${id}/cercle` }, 'Descendance'), h('a.bouton', { href: `#/arbre/${id}/ascendance` }, 'Ascendance'), aUnLieu(D, id) && h('a.bouton', { href: `#/carte/${id}` }, 'Sur la carte'), h('a.bouton', { href: '#/lien/' + id, title: `Quel lien entre ${nomComplet(p)} et une autre personne ?` }, 'Lien avec…'), EDITE && h('a.bouton', { href: '#/journal/' + id }, 'Historique')))),
     COMPTES && rappel(D, enAttente, id),
     aPreciserSur(aPreciser, id),
     h('div.deux', {},
@@ -400,11 +402,11 @@ function souvenir(id) {
 }
 const introuvable = () => h('main', {}, h('h1', {}, 'Page introuvable'), h('p', {}, 'Cette fiche a peut-être été renommée. ', h('a', { href: '#/repertoire' }, 'Chercher dans le répertoire')))
 
-const VISUALISATION = [['carte', 'Carte'], ['epoques', 'Époques'], ['metiers', 'Métiers']]
+const VISUALISATION = [['carte', 'Carte'], ['epoques', 'Époques'], ['metiers', 'Métiers'], ['prenoms', 'Prénoms'], ['ages', 'Âges'], ['lien', 'Lien entre deux personnes']]
 function afficher() {
   quitterArbre?.(); quitterArbre = null
   const [, page = '', a, b] = location.hash.split('/').map(decodeURIComponent)
-  const vue = page === 'repertoire' ? repertoire() : page === 'p' ? fiche(a) : page === 'arbres' ? arbres() : page === 'telecharger' ? telechargements() : page === 'arbre' ? arbre(a, ['cercle', 'lignes', 'ascendance'].includes(b) ? b : 'cercle') : page === 'epoques' || page === 'metiers' ? pageChiffres(D, { familleDe, lienP, gemme, couleurs: GEMMES }, page) : page === 'tout' ? arbre(null, 'tout') : page === 'carte' ? pageGeo(D, { familleDe, lienP, gemme, couleurs: GEMMES, personne: a }) : page === 'attente' && COMPTES ? pageAttente(D, enAttente, EDITE, rafraichir) : page === 'utilisateurs' && MOI?.role === 'admin' ? pageUtilisateurs(MOI) : page === 'journal' && EDITE ? pageJournal(D, a) : page === 'precisions' ? pagePrecisions(aPreciser) : page === 'evenements' ? evenements() : page === 'souvenir' ? souvenir(a) : page === 'souvenirs' ? souvenirs() : page === 'photos' ? (a ? album(a) : souvenirs(true)) : accueil()
+  const vue = page === 'repertoire' ? repertoire() : page === 'p' ? fiche(a) : page === 'arbres' ? arbres() : page === 'telecharger' ? telechargements() : page === 'arbre' ? arbre(a, ['cercle', 'lignes', 'ascendance'].includes(b) ? b : 'cercle') : page === 'epoques' || page === 'metiers' ? pageChiffres(D, { familleDe, lienP, gemme, couleurs: GEMMES }, page) : page === 'prenoms' || page === 'ages' ? pageDemographie(D, { familleDe, lienP }, page) : page === 'lien' ? pageLien(D, { lienP, portrait, aller: ctx.aller }, a, b) : page === 'tout' ? arbre(null, 'tout') : page === 'carte' ? pageGeo(D, { familleDe, lienP, gemme, couleurs: GEMMES, personne: a }) : page === 'attente' && COMPTES ? pageAttente(D, enAttente, EDITE, rafraichir) : page === 'utilisateurs' && MOI?.role === 'admin' ? pageUtilisateurs(MOI) : page === 'journal' && EDITE ? pageJournal(D, a) : page === 'precisions' ? pagePrecisions(aPreciser) : page === 'evenements' ? evenements() : page === 'souvenir' ? souvenir(a) : page === 'souvenirs' ? souvenirs() : page === 'photos' ? (a ? album(a) : souvenirs(true)) : accueil()
   const lien = (r, t, ...pages) => h('a', { href: r, 'aria-current': pages.includes(page) ? 'page' : null }, t)
   document.body.dataset.page = page || 'accueil'
   app.replaceChildren(h('nav.menu', { 'aria-label': 'Menu' }, h('a.marque', { href: '#/' }, D.site.titre), lien('#/repertoire', 'Répertoire', 'repertoire', 'p'), lien('#/arbres', 'Arbres', 'arbres', 'arbre', 'tout'), lien('#/carte', 'Visualisation', ...VISUALISATION.map(x => x[0])), lien('#/souvenirs', 'Souvenirs', 'souvenirs', 'souvenir', 'photos'), lien('#/evenements', 'Évènements', 'evenements'), lien('#/precisions', 'À préciser', 'precisions'), lien('#/telecharger', 'Télécharger', 'telecharger'), COMPTES && lien('#/attente', `En attente${nombre(enAttente) ? ` (${nombre(enAttente)})` : ''}`, 'attente'), EDITE && lien('#/journal', 'Journal', 'journal'), MOI?.role === 'admin' && lien('#/utilisateurs', 'Utilisateurs', 'utilisateurs'), COMPTES ? [MOI.id === 'famille' ? null : h('a.mode', { href: '/motdepasse', title: 'Changer mon mot de passe' }, MOI.nom), h('button.discret', { onclick: quitter }, 'Se déconnecter')] : h('button.discret', { onclick: quitter }, 'Se déconnecter')),
