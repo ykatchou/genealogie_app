@@ -225,3 +225,11 @@ test('mesure d’audience : seulement avec un identifiant valable, sans les noms
   for (const x of [undefined, null, '', 'x"><script>', 12]) assert.equal(mesurer(html, x), html)
   const m = mesurer(html, id); assert.ok(m.includes(`data-website-id="${id}" data-exclude-hash="true"`)); assert.ok(m.includes("script-src 'self' https://cloud.umami.is; connect-src 'self' https://gateway.umami.is;"))
 })
+
+test('carte, autour d’un lieu : distance à vol d’oiseau, cercle au bon rayon, ni pays seul ni la personne au centre', async () => {
+  const { distance, cercle, autour } = await import('../src/geo.js'), paris = { lat: 48.8566, lon: 2.3522 }, lyon = { lat: 45.764, lon: 4.8357 }, pt = (id, gps) => ({ p: { id }, gps })
+  assert.ok(Math.abs(distance(paris, lyon) - 392) < 2); assert.equal(distance(paris, paris), 0)
+  for (const b of cercle(paris, 200)) assert.ok(Math.abs(distance(paris, b) - 200) < 1e-6)
+  const L = [pt('a', paris), pt('b', { lat: 48.8, lon: 2.13 }), pt('c', lyon), pt('d', { ...paris, precision: 'pays' })]
+  assert.deepEqual(autour(L, paris, 50).map(x => x.p.id), ['a', 'b']); assert.deepEqual(autour(L, { ...paris, id: 'a' }, 400).map(x => x.p.id), ['b', 'c'])
+})

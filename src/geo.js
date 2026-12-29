@@ -1,5 +1,6 @@
 // Carte géographique : où la famille est née, s'est mariée, a vécu. La couleur est celle de la famille, son intensité le nombre de personnes.
-import { h, annee, nomComplet, vivant, dateCourte } from './outils.js'
+import { h, norm, annee, nomComplet, vivant, dateCourte } from './outils.js'
+import { combo } from './champs.js'
 import { frise, menuPeriodes, legendeFamilles, dansPeriode, cleFamille } from './filtres.js'
 const GENRES = { adresse: 'Adresse', residence: 'Domicile', naissance: 'Naissance', bapteme: 'Baptême', mariage: 'Mariage', deces: 'Décès', sepulture: 'Sépulture' }
 const VUES = { tout: ['Tous les lieux', Object.keys(GENRES), 'Lieux'], naissance: ['Lieux de naissance', ['naissance', 'bapteme'], 'Nés'], adresse: ['Adresses actuelles', ['adresse'], 'Nés'], mariage: ['Mariages', ['mariage'], 'Mariés'], deces: ['Lieux de décès', ['deces', 'sepulture'], 'Décédés'] }
@@ -30,6 +31,12 @@ export function villesDe(L) {
   for (const v of new Set(R.values())) { const c = v.gps.find(g => g.precision === 'commune'); v.lat = c ? c.lat : moy(v.gps, 'lat'); v.lon = c ? c.lon : moy(v.gps, 'lon') }
   return R
 }
+// « Autour de… » : distance en km à vol d'oiseau, et cercle de ce rayon
+const TERRE = 6371, RAD = Math.PI / 180
+export const distance = (a, b) => 2 * TERRE * Math.asin(Math.sqrt(Math.min(1, Math.sin((b.lat - a.lat) * RAD / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin((b.lon - a.lon) * RAD / 2) ** 2)))
+export const cercle = (c, km, n = 90) => Array.from({ length: n }, (_, i) => { const t = i / n * 2 * Math.PI, d = km / TERRE, s = Math.sin(c.lat * RAD) * Math.cos(d) + Math.cos(c.lat * RAD) * Math.sin(d) * Math.cos(t); return { lat: Math.asin(s) / RAD, lon: c.lon + Math.atan2(Math.sin(t) * Math.sin(d) * Math.cos(c.lat * RAD), Math.cos(d) - Math.sin(c.lat * RAD) * s) / RAD } })
+// Points à moins de « km » du centre. Un lieu dont seul le pays est connu n'a pas de distance ; la personne prise pour centre ne se compte pas elle-même.
+export const autour = (L, c, km) => L.filter(x => x.gps.precision !== 'pays' && x.p.id !== c.id && distance(c, x.gps) <= km)
 export const aUnLieu = (d, id) => { const p = d.personnes[id]; return !![p.naissance, p.bapteme, p.deces, p.sepulture, ...(p.residences || []), ...(vivant(p) ? p.contact?.adresses || [] : []), ...d.graphe.unions.filter(u => u.conjoints.includes(id)).map(u => u.mariage)].some(x => x?.gps) }
 
 // ---------- carte. Mercator, en unités « monde » (0 à 1), autour du centre de la France pour garder la précision à fort grossissement
@@ -44,14 +51,14 @@ async function chargerFond() {
   const trace = (A, fin) => A.map(a => { let ax = 0, ay = 0; return F.decoder(a).map(([lon, lat], i) => { const [x, y] = projeter(lat, lon).map(n), s = `${i ? 'l' : 'M'}${+(x - ax).toFixed(1)} ${+(y - ay).toFixed(1)}`; ax = x; ay = y; return s }).join('') + fin }).join('')
   const eaux = [[0, 5], [6, 8], [9, 99]].map(([a, b], i) => svg('path', { class: 'fleuve rang' + i, d: trace(F.FLEUVES.filter(f => f.r >= a && f.r <= b).flatMap(f => f.p), '') }))
   const pays = trace(F.PAYS.flatMap(o => o.p), 'z')
-  return fond = { formes: [svg('path', { class: 'terre', d: pays }), svg('path', { class: 'departement', d: trace(F.DEPARTEMENTS.flatMap(o => o.p), 'z') }), ...eaux, svg('path', { class: 'lac', d: trace(F.LACS, 'z') }), svg('path', { class: 'frontiere', d: pays })], villes: F.VILLES.map(([nom, lat, lon, rang]) => ({ nom, rang, xy: projeter(lat, lon) })).sort((a, b) => a.rang - b.rang) }
+  return fond = { formes: [svg('path', { class: 'terre', d: pays }), svg('path', { class: 'departement', d: trace(F.DEPARTEMENTS.flatMap(o => o.p), 'z') }), ...eaux, svg('path', { class: 'lac', d: trace(F.LACS, 'z') }), svg('path', { class: 'frontiere', d: pays })], villes: F.VILLES.map(([nom, lat, lon, rang]) => ({ nom, rang, lat, lon, xy: projeter(lat, lon) })).sort((a, b) => a.rang - b.rang) }
 }
 const rvb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))
 
 function carte(couleurs, choisir) {
   const monde = svg('g', {}), dessin = svg('svg', { 'aria-hidden': 'true' }, monde), cv = h('canvas', { tabIndex: 0, role: 'img', 'aria-label': 'Carte des lieux de la famille. La liste des lieux, à côté, donne les mêmes informations.' }), g = cv.getContext('2d'), tache = document.createElement('canvas'), gt = tache.getContext('2d')
   const cadreCarte = h('div.fond-carte', {}, dessin, cv)
-  let k = 4000, ox = 0, oy = 0, W = 0, H = 0, prevu = 0, anim = 0, lieux = [], choisi = null, survol = null, pris = [], attend = null
+  let k = 4000, ox = 0, oy = 0, W = 0, H = 0, prevu = 0, anim = 0, lieux = [], choisi = null, survol = null, pris = [], attend = null, zone = null
   const maj = () => { prevu ||= requestAnimationFrame(dessiner) }, stop = () => cancelAnimationFrame(anim), X = l => l.x * k + ox, Y = l => l.y * k + oy
   // densité par famille sur une grille grossière ; chaque case prend la couleur des familles qui y dominent
   function chaleur() {
@@ -74,6 +81,7 @@ function carte(couleurs, choisir) {
     g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H)
     if (fond) { if (fond.formes[0].parentNode !== monde) monde.append(...fond.formes); monde.setAttribute('transform', `translate(${ox.toFixed(2)} ${oy.toFixed(2)}) scale(${k / U})`); dessin.dataset.zoom = k > 25000 ? 3 : k > 9000 ? 2 : k > 2500 ? 1 : 0 }
     chaleur(); pris = []
+    if (zone) { g.beginPath(); for (const p of zone.bord) g.lineTo(X(p), Y(p)); g.closePath(); g.fillStyle = '#2b4c9b12'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#2b4c9b'; g.stroke(); const x = X(zone), y = Y(zone); g.beginPath(); g.moveTo(x - 9, y); g.lineTo(x + 9, y); g.moveTo(x, y - 9); g.lineTo(x, y + 9); g.lineWidth = 2; g.stroke() }
     const libre = (x, y, w, ht) => { if (pris.some(p => x < p[0] + p[2] && x + w > p[0] && y < p[1] + p[3] && y + ht > p[1])) return false; pris.push([x, y, w, ht]); return true }, actif = survol || choisi
     const V = lieux.filter(l => { const x = X(l), y = Y(l); return x > -20 && y > -20 && x < W + 20 && y < H + 20 }), rayon = l => Math.min(11, 2.2 + Math.sqrt(l.n) * .75)
     for (const l of [...V].reverse()) { g.beginPath(); g.arc(X(l), Y(l), rayon(l) + (l === actif ? 3 : 0), 0, 7); g.fillStyle = l.vague ? '#f7f9fa' : l.c; g.fill(); g.lineWidth = l === actif ? 3 : 1.2; g.strokeStyle = l === actif ? '#d08a1a' : l.vague ? l.c : '#fff'; g.stroke() }
@@ -106,11 +114,11 @@ function carte(couleurs, choisir) {
   const fin = e => doigts.delete(e.pointerId); cv.addEventListener('pointercancel', fin); cv.addEventListener('pointerup', e => { fin(e); if (bouge <= 6 && !doigts.size) choisir(sous(e)) }); cv.addEventListener('pointerleave', () => { if (survol) { survol = null; maj() } })
   cv.addEventListener('keydown', e => { const p = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] }[e.key]; if (e.metaKey || e.ctrlKey || e.altKey) return; if (p) { ox += p[0]; oy += p[1]; maj() } else if (e.key === '+' || e.key === '=') zoom(1.4); else if (e.key === '-') zoom(1 / 1.4); else return; e.preventDefault() })
   document.fonts?.ready.then(maj)
-  return { el: cadreCarte, zoom: f => { stop(); zoom(f) }, montrer: L => { lieux = L; survol = null; maj() }, marquer: l => { choisi = l; maj() }, aller, france: () => quandPret(() => cadrer(FRANCE.map(([a, b]) => projeter(a, b)), 10)), tout: () => quandPret(() => lieux.length ? cadrer(boite(lieux)) : cadrer(FRANCE.map(([a, b]) => projeter(a, b)))), cadre: c => { if (c) quandPret(() => { [k, ox, oy] = [c[0], W / 2 - c[1] * c[0], H / 2 - c[2] * c[0]]; maj() }); return [k, (W / 2 - ox) / k, (H / 2 - oy) / k] }, redessiner: maj }
+  return { el: cadreCarte, zoom: f => { stop(); zoom(f) }, montrer: L => { lieux = L; survol = null; maj() }, marquer: l => { choisi = l; maj() }, aller, france: () => quandPret(() => cadrer(FRANCE.map(([a, b]) => projeter(a, b)), 10)), tout: () => quandPret(() => lieux.length ? cadrer(boite(lieux)) : cadrer(FRANCE.map(([a, b]) => projeter(a, b)))), entourer: z => { zone = z; maj() }, surZone: () => quandPret(() => zone && cadrer(boite(zone.bord), 24)), cadre: c => { if (c) quandPret(() => { [k, ox, oy] = [c[0], W / 2 - c[1] * c[0], H / 2 - c[2] * c[0]]; maj() }); return [k, (W / 2 - ox) / k, (H / 2 - oy) / k] }, redessiner: maj }
 }
 
 // ---------- page
-const etat = { vue: 'tout', degrouper: false, de: '', a: '', familles: new Set(), cadre: null } // gardé quand on revient sur la page
+const etat = { vue: 'tout', degrouper: false, de: '', a: '', familles: new Set(), cadre: null, centre: null, rayon: 50 } // gardé quand on revient sur la page
 export function pageGeo(D, { familleDe, lienP, gemme, couleurs, personne }) {
   const C = etat, tous = lieuxDe(D), villes = villesDe(tous), palette = { ...Object.fromEntries(Object.entries(couleurs).filter(([g]) => Object.values(D.site.familles || {}).includes(g))), autres: '#64748b' }, cles = Object.keys(palette)
   const fam = new Map(); for (const x of tous) { if (!fam.has(x.p.id)) fam.set(x.p.id, cleFamille(familleDe(x.p.id))); x.f = fam.get(x.p.id) }
@@ -118,13 +126,22 @@ export function pageGeo(D, { familleDe, lienP, gemme, couleurs, personne }) {
   const K = carte(palette, l => l ? ouvrir(l) : fermer()), bijou = f => gemme(f === 'autres' ? null : f)
   // un point par ville ; dégroupé, ou pour une seule personne, un point par endroit (une centaine de mètres)
   const grouper = L => {
-    const M = new Map(), parVille = !seule && !C.degrouper; for (const x of L) { const c = parVille ? villes.get(x).cle : `${x.gps.lat.toFixed(3)},${x.gps.lon.toFixed(3)}`; (M.get(c) || M.set(c, []).get(c)).push(x) }
+    const M = new Map(), parVille = !seule && !C.degrouper && !C.centre; for (const x of L) { const c = parVille ? villes.get(x).cle : `${x.gps.lat.toFixed(3)},${x.gps.lon.toFixed(3)}`; (M.get(c) || M.set(c, []).get(c)).push(x) }
     return [...M].map(([cle, pts]) => { const ou = parVille ? villes.get(pts[0]) : pts[0].gps, [px, py] = projeter(ou.lat, ou.lon), N = new Map(), gens = new Map(); for (const x of pts) gens.set(x.p.id, x.f); for (const f of gens.values()) N.set(f, (N.get(f) || 0) + 1); const tri = [...N].sort((a, b) => b[1] - a[1]); return { cle, groupe: villes.get(pts[0]).cle, pts, x: px, y: py, n: gens.size, ville: pts[0].gps.ville || pts[0].texte, familles: tri, parFamille: tri.map(([f, n]) => [cles.indexOf(f), n]), c: palette[tri[0][0]], vague: pts[0].gps.precision === 'pays' } }).sort((a, b) => b.n - a.n)
   }
   const repartition = L => h('span.repartition', {}, L.map(([f, n]) => h('span', {}, bijou(f), nb(n))))
   // liste des lieux les plus fréquents : une ville réunit ses adresses et ses hameaux
   const remplir = (...E) => panneau.replaceChildren(...E.flat(9).filter(Boolean))
+  const loin = km => km < 1 ? 'moins de 1 km' : `${nb(Math.round(km))} km`
+  // autour d'un centre : les personnes, de la plus proche à la plus lointaine, chacune une fois, à son lieu le plus proche
+  const voisins = () => {
+    const M = new Map(); for (const x of lieux.flatMap(l => l.pts)) { const km = distance(C.centre, x.gps), v = M.get(x.p.id); if (!v || km < v.km) M.set(x.p.id, { x, km }) }
+    const V = [...M.values()].sort((a, b) => a.km - b.km), LIMITE = 60, ul = h('ul.liste', {}), G = VUES[C.vue][1], aj = T => ul.append(...T.map(({ x, km }) => h('li', {}, bijou(x.f), lienP(x.p.id, true), h('span.note', {}, ` ${loin(km)}, ${x.gps.ville || x.texte}${C.vue === 'tout' || x.genre !== G[0] ? ` (${GENRES[x.genre].toLowerCase()})` : ''}`)))); aj(V.slice(0, LIMITE))
+    const plus = V.length > LIMITE && h('button.discret', { onclick: () => { plus.remove(); aj(V.slice(LIMITE)) } }, `Afficher les ${V.length - LIMITE} suivants`)
+    remplir(h('h2', {}, `Autour de ${C.centre.titre}`), h('p.note', {}, `${VUES[C.vue][0]}, à moins de ${C.rayon} km à vol d’oiseau.`), V.length ? [ul, plus] : h('p', {}, 'Personne à cette distance avec ces filtres. Essayez une distance plus grande, ou un autre type de lieu.')); panneau.scrollTop = 0
+  }
   const resume = () => {
+    if (C.centre && !seule) return voisins()
     const M = new Map(); for (const l of lieux) { const v = M.get(l.groupe) || M.set(l.groupe, { ville: l.ville, L: [], gens: new Map() }).get(l.groupe); v.L.push(l); for (const x of l.pts) v.gens.set(x.p.id, x.f) }
     const V = [...M.values()].sort((a, b) => b.gens.size - a.gens.size), vagues = lieux.filter(l => l.vague)
     remplir(h('h2', {}, 'Lieux principaux'), h('ol.lieux-principaux', {}, V.slice(0, 40).map(v => { const N = new Map(); for (const f of v.gens.values()) N.set(f, (N.get(f) || 0) + 1); return h('li', {}, h('button.discret', { onclick: () => { ouvrir(v.L.length > 1 ? { ...v.L[0], pts: v.L.flatMap(l => l.pts), n: v.gens.size, familles: [...N].sort((a, b) => b[1] - a[1]) } : v.L[0]); K.marquer(v.L[0]); K.aller(v.L[0]) } }, v.ville), repartition([...N].sort((a, b) => b[1] - a[1]))) })),
@@ -134,24 +151,40 @@ export function pageGeo(D, { familleDe, lienP, gemme, couleurs, personne }) {
   const ouvrir = l => {
     choisi = l; K.marquer(lieux.find(x => x.cle === l.cle) || null); const G = Object.keys(GENRES).map(g => [g, l.pts.filter(x => x.genre === g).sort((a, b) => (a.an || 9999) - (b.an || 9999))]).filter(([, L]) => L.length)
     const LIMITE = 60, groupe = ([g, L]) => { const ul = h('ul.liste', {}), aj = T => ul.append(...T.map(x => h('li', {}, bijou(x.f), lienP(x.p.id, true), h('span.note', {}, [x.date && g !== 'naissance' && dateCourte(x.date), x.texte !== l.ville && x.texte].filter(Boolean).map(t => ' ' + t).join(','))))); aj(L.slice(0, LIMITE)); const plus = L.length > LIMITE && h('button.discret', { onclick: () => { plus.remove(); aj(L.slice(LIMITE)) } }, `Afficher les ${L.length - LIMITE} suivants`); return [h('h3', {}, `${GENRES[g]}${L.length > 1 ? ` (${nb(L.length)})` : ''}`), ul, plus] }
-    remplir(h('div.haut', {}, h('button.discret', { onclick: fermer }, 'Tous les lieux')), h('h2', {}, l.ville), h('p.note', {}, pl(l.n, 'personne') + ' ', repartition(l.familles)), G.map(groupe)); panneau.scrollTop = 0
+    remplir(h('div.haut', {}, h('button.discret', { onclick: fermer }, C.centre && !seule ? 'Retour à la liste' : 'Tous les lieux'), !seule && !l.vague && h('button.discret', { onclick: () => { const v = villes.get(l.pts[0]), u = C.centre || !C.degrouper ? v : l.pts[0].gps; centrer({ titre: l.ville, lat: u.lat, lon: u.lon }) } }, 'Qui habite autour ?')), h('h2', {}, l.ville), h('p.note', {}, pl(l.n, 'personne') + ' ', repartition(l.familles)), G.map(groupe)); panneau.scrollTop = 0
   }
-  const choisis = () => { const G = VUES[C.vue][1]; return tous.filter(x => (seule ? x.p.id === personne : G.includes(x.genre) && dansPeriode(C, x.an) && (!C.familles.size || C.familles.has(x.f)))) }
+  const choisis = () => { const G = VUES[C.vue][1], dans = L => C.centre && !seule ? autour(L, C.centre, C.rayon) : L; return dans(tous.filter(x => (seule ? x.p.id === personne : G.includes(x.genre) && dansPeriode(C, x.an) && (!C.familles.size || C.familles.has(x.f))))) }
   const maj = () => {
     const L = choisis(), cle = choisi?.cle; lieux = grouper(L); K.montrer(lieux); const gens = new Set(L.map(x => x.p.id)).size
-    const combien = pl(new Set(lieux.map(l => l.groupe)).size, 'lieu').replace('lieus', 'lieux'); compte.textContent = seule ? combien : `${pl(gens, 'personne')}, ${combien}`
-    P.placer(); effacer.style.visibility = C.de || C.a || C.familles.size ? '' : 'hidden'; const garde = cle && lieux.find(l => l.cle === cle); garde ? ouvrir(garde) : fermer()
+    const combien = pl(new Set(lieux.map(l => l.groupe)).size, 'lieu').replace('lieus', 'lieux'); compte.textContent = seule ? combien : C.centre ? `${pl(gens, 'personne')} à moins de ${C.rayon} km` : `${pl(gens, 'personne')}, ${combien}`
+    P.placer(); effacer.style.visibility = C.de || C.a || C.familles.size || C.centre ? '' : 'hidden'; if (!seule) K.entourer(C.centre && { ...enMonde(C.centre), bord: cercle(C.centre, C.rayon).map(enMonde) }); rayon.hidden = oter.hidden = !C.centre; degrouper.hidden = !!C.centre; const garde = cle && lieux.find(l => l.cle === cle); garde ? ouvrir(garde) : fermer()
   }
   let prevu = 0; const bientot = () => { prevu ||= requestAnimationFrame(() => { prevu = 0; maj() }) }
   const poserFrise = () => { F = frise(tous.filter(x => VUES[C.vue][1].includes(x.genre)).map(x => x.an), C, bientot, VUES[C.vue][2]); zoneFrise.replaceChildren(F.el) }
   const P = menuPeriodes(C, () => { F.placer(); maj() }), legende = legendeFamilles(D.site, C.familles, () => maj())
-  const effacer = h('button.discret', { onclick: () => { C.de = C.a = ''; C.familles.clear(); F.placer(); legende.placer(); maj() } }, 'Effacer les filtres')
-  const vues = h('select', { 'aria-label': 'Lieux à montrer', onchange: () => { C.vue = vues.value; C.de = C.a = ''; poserFrise(); maj() } }, Object.entries(VUES).map(([k, [t]]) => h('option', { value: k, selected: k === C.vue }, t)))
+  const effacer = h('button.discret', { onclick: () => { C.de = C.a = ''; C.familles.clear(); C.centre = null; entree.value = ''; F.placer(); legende.placer(); maj() } }, 'Effacer les filtres')
+  const vues = h('select', { 'aria-label': 'Lieux à montrer', onchange: () => { changerVue(vues.value); maj() } }, Object.entries(VUES).map(([k, [t]]) => h('option', { value: k, selected: k === C.vue }, t)))
   const degrouper = h('label', { title: 'Un point par adresse ou lieu-dit, au lieu d’un point par ville' }, h('input', { type: 'checkbox', checked: C.degrouper, onchange: e => { C.degrouper = e.target.checked; maj() } }), ' Dégrouper')
+  const changerVue = v => { vues.value = C.vue = v; C.de = C.a = ''; poserFrise() }
+  // « Autour de… » : une ville de la famille, une grande ville, ou l'adresse actuelle de quelqu'un. On cherche d'abord qui y habite ; le menu des lieux permet ensuite de voir naissances, mariages, décès.
+  const enMonde = g => { const [x, y] = projeter(g.lat, g.lon); return { x, y } }
+  const centrer = c => { C.centre = c; entree.value = c ? c.titre : ''; choisi = null; if (c && C.vue === 'tout') changerVue('adresse'); maj(); if (c) K.surZone() }
+  const connues = () => { const M = new Map(); for (const x of tous) if (x.gps.precision !== 'pays') { const v = villes.get(x), o = M.get(v) || M.set(v, { titre: x.gps.ville || x.texte, lat: v.lat, lon: v.lon, gens: new Set() }).get(v); o.gens.add(x.p.id) } return [...M.values()].sort((a, b) => b.gens.size - a.gens.size) }
+  let proposes = null
+  const chercher = t => {
+    const q = norm(t).split(' ').filter(Boolean); if (!q.length) return []; proposes ??= connues(); const va = s => { const m = norm(s).split(' '); return q.every(k => m.some(x => x.startsWith(k))) }
+    const V = proposes.filter(v => va(v.titre)).slice(0, 6).map(v => ({ titre: v.titre, detail: pl(v.gens.size, 'personne'), centre: { titre: v.titre, lat: v.lat, lon: v.lon } })), noms = new Set(V.map(v => norm(v.titre)))
+    const A = (fond?.villes || []).filter(v => va(v.nom) && !noms.has(norm(v.nom))).slice(0, 3).map(v => ({ titre: v.nom, detail: 'ville', centre: { titre: v.nom, lat: v.lat, lon: v.lon } }))
+    const P = tous.filter(x => x.genre === 'adresse' && x.gps.precision !== 'pays' && va(`${nomComplet(x.p)} ${(x.p.prenoms || []).join(' ')}`)).slice(0, 6).map(x => ({ titre: nomComplet(x.p), detail: x.texte, centre: { titre: nomComplet(x.p), lat: x.gps.lat, lon: x.gps.lon, id: x.p.id } }))
+    return [...V, ...A, ...P]
+  }
+  const entree = h('input', { type: 'text', autocomplete: 'off', value: C.centre?.titre || '', placeholder: 'Autour de… (ville, personne)', 'aria-label': 'Autour de : une ville ou une personne', onblur: () => { entree.value = C.centre?.titre || '' }, onfocus: () => entree.select() })
+  const rayon = h('select', { 'aria-label': 'Distance', onchange: () => { C.rayon = +rayon.value; maj(); K.surZone() } }, [5, 10, 20, 50, 100, 200].map(n => h('option', { value: n, selected: n === C.rayon }, `à moins de ${n} km`)))
+  const oter = h('button.discret', { onclick: () => { centrer(null); entree.focus() }, title: 'Ne plus chercher autour d’un lieu' }, 'Retirer'), zoneAutour = h('div.autour', { role: 'group', 'aria-label': 'Autour d’un lieu' }, combo(entree, chercher, x => centrer(x.centre)), rayon, oter)
   poserFrise(); maj(); const sansFond = h('p.sans-fond', { role: 'alert', hidden: true }, 'Le fond de carte n’a pas pu être chargé : le site est-il bien lancé ? ', h('button.discret', { onclick: () => poserFond() }, 'Réessayer')), poserFond = () => chargerFond().then(() => { sansFond.hidden = true; K.redessiner() }, () => { sansFond.hidden = false }); poserFond()
   if (seule) { K.tout(); if (lieux.length === 1) K.aller(lieux[0], 30000) } else if (C.cadre) K.cadre(C.cadre); else K.france()
   const page = h('main.page-arbre.page-geo', {}, h('div.barre', {}, h('h1', {}, seule ? `Les lieux de ${nomComplet(seule)}` : 'D’où vient la famille'), compte, h('div.vues', {}, seule && h('a', { href: '#/carte' }, 'Toute la famille'), h('button', { onclick: () => K.zoom(1.5), 'aria-label': 'Zoomer' }, '+'), h('button', { onclick: () => K.zoom(1 / 1.5), 'aria-label': 'Dézoomer' }, '−'), h('button', { onclick: () => K.france() }, 'France'), h('button', { onclick: () => K.tout() }, 'Tout voir')),
-    seule ? null : h('div.filtres-carte', { role: 'group', 'aria-label': 'Filtres' }, vues, P.el, zoneFrise, degrouper, effacer)), seule ? null : legende.el, h('div.scene', {}, K.el, sansFond, panneau))
+    seule ? null : h('div.filtres-carte', { role: 'group', 'aria-label': 'Filtres' }, vues, zoneAutour, P.el, zoneFrise, degrouper, effacer)), seule ? null : legende.el, h('div.scene', {}, K.el, sansFond, panneau))
   if (!seule) addEventListener('hashchange', () => { C.cadre = K.cadre() }, { once: true })
   return page
 }
