@@ -4,12 +4,12 @@
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import { RACINE, choisir, dossier, reglages, chargerEnv, charger, enregistrer, MIME, lieu } from './lib/site.mjs'
 import { lire, verifierJournal, rattraper } from './lib/journal.mjs'
 import { suivreLieux } from './lib/gps.mjs'
 import { ouvrirSuggestions } from './lib/suggestions.mjs'
 import { ouvrirComptes, ROLES, FAMILLE, LONGUEUR } from './lib/comptes.mjs'
+import { ouvrirSessions } from './lib/sessions.mjs'
 import { ouvrirAdresses } from './lib/adresses.mjs'
 import { sauvegarder, nomSauvegarde } from './lib/archive.mjs'
 const s = choisir(process.argv[2]); chargerEnv(s)
@@ -17,20 +17,20 @@ const PORT = +(process.env.PORT || 4321), ORIGINE = new URL(process.env.ORIGINE 
 if (!SUR && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(ORIGINE)) { console.error('ORIGINE doit être en https : les mots de passe passeraient en clair.'); process.exit(1) }
 let C; try { C = ouvrirComptes(reglages(s, 'comptes.json'), process.env.POIVRE) } catch (e) { console.error(e.message); process.exit(1) }
 const S = ouvrirSuggestions(reglages(s, 'suggestions')), JOURNAL = lieu(s).commun('journal'), COOKIE = SUR ? '__Host-session' : 'session', DUREE = 7 * 864e5
-const sha = t => crypto.createHash('sha256').update(t).digest('hex'), refus = (code, m) => Object.assign(new Error(m), { code })
+const refus = (code, m) => Object.assign(new Error(m), { code })
 // qui s'est connecté, qui a exporté, qui a changé un compte
 const noter = (qui, action, detail) => fs.appendFileSync(reglages(s, 'acces.jsonl'), JSON.stringify({ date: new Date().toISOString(), compte: qui, action, detail }) + '\n', { mode: 0o600 })
 
-// ---------- sessions : en mémoire, seule l'empreinte du jeton est gardée
-const sessions = new Map()
+// ---------- sessions : 7 jours, gardées d'un démarrage à l'autre
+const sessions = ouvrirSessions(reglages(s, 'sessions.json'), DUREE)
 const jeton = q => (q.headers.cookie || '').split(/; */).find(c => c.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1)
 const cookie = (v, age) => `${COOKIE}=${v}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${SUR ? '; Secure' : ''}`
-const ouvrir = (r, id, epoque) => { const j = crypto.randomBytes(32).toString('base64url'); sessions.set(sha(j), { id, epoque, fin: Date.now() + DUREE }); r.setHeader('Set-Cookie', cookie(j, DUREE / 1000)) }
-const compteDe = q => { const j = jeton(q); if (!j) return null; const k = sha(j), S = sessions.get(k), c = S && S.fin > Date.now() ? C.actif(S.id, S.epoque) : null; if (S && !c) sessions.delete(k); return c }
+const ouvrir = (r, id, epoque) => { r.setHeader('Set-Cookie', cookie(sessions.ouvrir(id, epoque), DUREE / 1000)) }
+const compteDe = q => sessions.compte(jeton(q), C.actif)
 // ---------- essais ratés, en 15 minutes : 5 par compte et adresse, 30 par adresse, 100 par compte ; et peu de calculs à la fois
 const rates = new Map(), FENETRE = 15 * 60e3; let calculs = 0
 const essais = k => { const L = (rates.get(k) || []).filter(t => t > Date.now() - FENETRE); L.length ? rates.set(k, L) : rates.delete(k); return L.length }, rater = k => rates.set(k, [...(rates.get(k) || []), Date.now()])
-setInterval(() => { for (const k of rates.keys()) essais(k); for (const [k, S] of sessions) if (S.fin < Date.now()) sessions.delete(k) }, FENETRE).unref()
+setInterval(() => { for (const k of rates.keys()) essais(k); sessions.purger() }, FENETRE).unref()
 // un abonné IPv6 dispose de tout un réseau /64 : il compte pour une seule adresse
 const reseau = ip => { ip = String(ip).replace(/^::ffff:(?=\d+\.)/i, ''); if (!ip.includes(':')) return ip; const [a, b] = ip.toLowerCase().split('::').map(x => x ? x.split(':') : []); return [...a, ...(b ? Array(Math.max(0, 8 - a.length - b.length)).fill('0') : []), ...(b || [])].slice(0, 4).map(x => x.replace(/^0+(?=.)/, '')).join(':') + '::/64' }
 const adresse = q => reseau((process.env.PROXY === '1' && q.headers['x-forwarded-for']?.split(',').at(-1).trim()) || q.socket.remoteAddress)
@@ -104,7 +104,7 @@ const srv = http.createServer(async (q, r) => {
         noter(id, x ? 'connexion' : 'connexion refusée', x ? undefined : { adresse: adresse(q) }); if (!x) throw refus(401, 'Identifiant ou mot de passe incorrect.'); ouvrir(r, x.id, x.epoque); return json({ aChanger: x.aChanger })
       }
       if (!c) throw refus(401, 'Connectez-vous')
-      if (api === 'deconnexion') { sessions.delete(sha(jeton(q))); r.setHeader('Set-Cookie', cookie('', 0)); return json({ ok: true }) }
+      if (api === 'deconnexion') { sessions.fermer(jeton(q)); r.setHeader('Set-Cookie', cookie('', 0)); return json({ ok: true }) }
       if (api === 'motdepasse') { const j = await corps(q, 1e4), e = await avecMdp(q, c.id, () => C.changerMdp(c.id, j.ancien, j.nouveau)); noter(c.id, 'mot de passe changé'); ouvrir(r, c.id, e); return json({ ok: true }) }
       if (c.aChanger) throw refus(403, 'Changez d’abord votre mot de passe'); if (!Object.hasOwn(POST, api || '')) throw refus(404, 'Introuvable')
       const recu = await corps(q, ['operations', 'suggestions'].includes(api) ? 40e6 : 1e4); try { return json(await POST[api](c, recu)) } finally { if (!['suggestions', 'lieux', 'situer'].includes(api)) lues = null }

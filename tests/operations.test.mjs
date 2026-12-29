@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { appliquer, validerTout, nouvelId } from '../src/operations.js'
 const P = (id, nom = 'Test') => ({ id, nom, prenom: id })
 const base = () => ({ personnes: { a: P('a'), b: P('b'), c: P('c') }, graphe: { arbres: [], noeuds: ['a', 'b', 'c'], unions: [{ id: 'u1', conjoints: ['a', 'b'], statut: 'marié', enfants: ['c'] }] }, evenements: [], memoires: [] })
@@ -206,4 +209,14 @@ test('fratrie : demi-frères par parent commun, sans doublon ; un parent inconnu
   const { fratrie } = await import('../src/lien.js'), ids = ['pa', 'ma', 'x', 'y', 'moi', 'frere', 'jumeau', 'dp', 'dm', 'flou', 'aine'], u = (id, conjoints, enfants) => ({ id, conjoints, enfants, statut: 'union' })
   const d = { personnes: Object.fromEntries(ids.map(i => [i, { id: i, prenom: i, nom: 'T', ...(i === 'aine' && { naissance: { date: '1900' } }), ...(i === 'dp' && { naissance: { date: '1910' } }) }])), graphe: { unions: [u('1', ['pa', 'ma'], ['moi', 'frere']), u('2', ['pa', 'x'], ['dp', 'aine']), u('3', ['ma', 'y'], ['dm']), u('4', ['pa'], ['flou']), u('5', ['ma', 'pa'], ['jumeau'])] } }, r = fratrie(d, 'moi')
   assert.deepEqual(r.entiers, ['frere', 'jumeau']); assert.deepEqual(r.demis.map(x => [x.id, x.par, x.sur]), [['aine', 'pa', true], ['dp', 'pa', true], ['flou', 'pa', false], ['dm', 'ma', true]]); assert.deepEqual(fratrie(d, 'pa'), { entiers: [], demis: [] })
+})
+test('sessions : gardées après un redémarrage, fermées par déconnexion, mot de passe changé ou durée passée', async () => {
+  const { ouvrirSessions } = await import('../scripts/lib/sessions.mjs'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'sessions-')), f = path.join(d, 'sessions.json'), JOUR = 864e5; let epoque = 'e1'; const actif = (id, e) => e === epoque ? { id } : null
+  try {
+    const a = ouvrirSessions(f, JOUR), j = a.ouvrir('zoe', 'e1'), k = a.ouvrir('zoe', 'e1'); assert.ok(!fs.readFileSync(f, 'utf8').includes(j)); assert.equal(fs.statSync(f).mode & 0o777, 0o600)
+    let b = ouvrirSessions(f, JOUR); assert.equal(b.compte(j, actif).id, 'zoe'); assert.equal(b.compte('faux', actif), null); assert.equal(b.compte(Object.keys(JSON.parse(fs.readFileSync(f)))[0], actif), null)
+    b.fermer(k); b = ouvrirSessions(f, JOUR); assert.equal(b.compte(k, actif), null); assert.ok(b.compte(j, actif)); epoque = 'e2'; assert.equal(b.compte(j, actif), null); epoque = 'e1'; assert.equal(ouvrirSessions(f, JOUR).compte(j, actif), null)
+    const v = ouvrirSessions(f, 1).ouvrir('zoe', 'e1'); await new Promise(r => setTimeout(r, 5)); assert.equal(ouvrirSessions(f, JOUR).compte(v, actif), null)
+    fs.writeFileSync(f, '{abîmé'); assert.equal(ouvrirSessions(f, JOUR).compte(j, actif), null)
+  } finally { fs.rmSync(d, { recursive: true }) }
 })
