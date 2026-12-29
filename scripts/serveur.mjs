@@ -10,6 +10,7 @@ import { suivreLieux } from './lib/gps.mjs'
 import { ouvrirSuggestions } from './lib/suggestions.mjs'
 import { ouvrirComptes, ROLES, FAMILLE, LONGUEUR } from './lib/comptes.mjs'
 import { ouvrirSessions } from './lib/sessions.mjs'
+import { mesurer } from './lib/mesure.mjs'
 import { ouvrirAdresses } from './lib/adresses.mjs'
 import { sauvegarder, nomSauvegarde } from './lib/archive.mjs'
 const s = choisir(process.argv[2]); chargerEnv(s)
@@ -88,6 +89,7 @@ async function envoyerSauvegarde(c, q, r) {
   try { await sauvegarder(dossier(s), r, null, c.role === 'lecteur' ? ['migration'] : []); r.end() } finally { envois.splice(envois.indexOf(c.id), 1) }
 }
 const PUBLICS = ['connexion.js', 'pierre.js', 'style.css', 'polices.css'], page = (f, sel = '') => fs.readFileSync(path.join(RACINE, 'src', f), 'utf8').replaceAll('{{titre}}', 'Site de famille').replace('{{sel}}', sel).replace('{{iterations}}', '0')
+const umami = () => { try { return JSON.parse(fs.readFileSync(reglages(s, 'site.json'), 'utf8')).umami } catch { return null } }
 
 const srv = http.createServer(async (q, r) => {
   for (const [k, v] of Object.entries({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'", 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', 'X-Robots-Tag': 'noindex, nofollow', ...(SUR && { 'Strict-Transport-Security': 'max-age=31536000' }) })) r.setHeader(k, v)
@@ -112,7 +114,7 @@ const srv = http.createServer(async (q, r) => {
     if (q.method !== 'GET' && q.method !== 'HEAD') throw refus(405, 'Refusé')
     if (PUBLICS.includes(u.slice(1))) return rep(200, MIME[u.split('.').pop()], fs.readFileSync(path.join(RACINE, 'src', u.slice(1))))
     if (u === '/motdepasse' && c && c.id !== FAMILLE) return rep(200, MIME.html, page('connexion.html', 'changer'))
-    if (u === '/') return rep(200, MIME.html, !c ? page('connexion.html', 'connexion') : c.aChanger ? page('connexion.html', 'changer') : page('index.html', 'serveur'))
+    if (u === '/') return rep(200, MIME.html, !c ? page('connexion.html', 'connexion') : c.aChanger ? page('connexion.html', 'changer') : mesurer(page('index.html', 'serveur'), umami()))
     if (!c || c.aChanger) throw refus(401, 'Connectez-vous')
     if (Object.hasOwn(GET, api || '')) return json(GET[api](c))
     if (u === '/sauvegarde.zip') return await envoyerSauvegarde(c, q, r)

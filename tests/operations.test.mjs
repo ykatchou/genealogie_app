@@ -220,3 +220,8 @@ test('sessions : gardées après un redémarrage, fermées par déconnexion, mot
     fs.writeFileSync(f, '{abîmé'); assert.equal(ouvrirSessions(f, JOUR).compte(j, actif), null)
   } finally { fs.rmSync(d, { recursive: true }) }
 })
+test('mesure d’audience : seulement avec un identifiant valable, sans les noms des fiches', async () => {
+  const { mesurer } = await import('../scripts/lib/mesure.mjs'), html = fs.readFileSync(new URL('../src/index.html', import.meta.url), 'utf8'), id = '00000000-0000-4000-8000-000000000000'
+  for (const x of [undefined, null, '', 'x"><script>', 12]) assert.equal(mesurer(html, x), html)
+  const m = mesurer(html, id); assert.ok(m.includes(`data-website-id="${id}" data-exclude-hash="true"`)); assert.ok(m.includes("script-src 'self' https://cloud.umami.is; connect-src 'self' https://gateway.umami.is;"))
+})

@@ -36,7 +36,7 @@ Les scripts se lancent dans le conteneur : `docker compose exec site node script
 */5 * * * * cd /srv/genealogie && docker compose pull -q site && docker compose up -d --quiet-pull site
 ```
 
-Le site ne redémarre que si l’image a changé, donc aussi après la reconstruction du lundi ; tout le monde doit alors se reconnecter. Pour revenir en arrière : `VERSION=<identifiant du commit>` dans `.env`. Un changement de `compose.yaml` se copie à la main, ou part avec `just deploy`.
+Le site ne redémarre que si l’image a changé, donc aussi après la reconstruction du lundi ; les sessions ouvertes le restent. Pour revenir en arrière : `VERSION=<identifiant du commit>` dans `.env`. Un changement de `compose.yaml` se copie à la main, ou part avec `just deploy`.
 
 ## Récupérer et sauvegarder les données
 
@@ -51,6 +51,10 @@ Les données de référence sont **sur le serveur**. Pour en avoir une copie de 
 - `acces.jsonl` : connexions, refus (avec l’adresse), exports, changements de comptes.
 - Sauvegarder chaque semaine, hors du serveur : les données (le zip de la page « Télécharger »), et séparément `reglages/`. Essayer une fois de tout remettre en place.
 - En cas de doute : changer le mot de passe de la famille, ce qui ferme toutes ses sessions (pour fermer celles de tout le monde : arrêter le site, effacer `reglages/sessions.json`, le relancer), puis lire `just journal` et `acces.jsonl`.
+
+## Mesure d’audience (facultative)
+
+Avec `"umami": "<identifiant du site>"` dans `reglages/site.json`, les pages vues une fois connecté chargent le script d’Umami Cloud ; la page de connexion et le site exporté, jamais. L’adresse des fiches, qui contient des noms, n’est pas envoyée. Ce script vient d’un tiers et peut lire tout ce que voit la personne connectée : s’il était piraté, les données de la famille seraient exposées. Retirer la ligne suffit à l’enlever.
 
 ## Limite connue
 

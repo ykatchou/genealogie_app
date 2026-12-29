@@ -19,7 +19,7 @@ donnees/<famille>/       hors du dépôt du code (variable DONNEES pour un autre
   migration/             pièces de la reprise d'un ancien site, s'il y en a
   INCOHERENCES.md        ce qui reste à vérifier ou à trancher
   exports/               arbres en images (hors sauvegardes)
-  reglages/              hors sauvegardes : site.json (titre, textes, couleurs des familles), .env, comptes.json, acces.jsonl, suggestions/
+  reglages/              hors sauvegardes : site.json (titre, textes, couleurs des familles, mesure d’audience), .env, comptes.json, acces.jsonl, suggestions/
 ```
 
 Une photo ou un acte partagé est copié chez chaque personne, sous le même nom : `just check` signale deux exemplaires différents. Seul `scripts/lib/rangement.mjs` connaît les dossiers.
