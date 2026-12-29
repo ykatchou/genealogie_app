@@ -27,6 +27,13 @@ function sang(I, a, b) {
   const L = []; for (let i = c; i !== a; i = A.get(i).par) L.unshift({ pas: 'M', id: i }); for (let i = c; i !== b;) { i = B.get(i).par; L.push({ pas: 'D', id: i }) } return L
 }
 
+// Frères et sœurs, et demi-frères et demi-sœurs avec leur parent commun ; sur : faux si un autre parent n'est pas connu, ils ont alors peut-être les deux en commun
+export function fratrie(d, id) {
+  const I = indexer(d), P = cles(I.parents, id), M = new Map(), entiers = new Set(d.graphe.unions.filter(u => u.enfants.includes(id)).flatMap(u => u.enfants)); entiers.delete(id)
+  for (const par of P) for (const i of cles(I.enfants, par)) { if (i === id || entiers.has(i)) continue; const Q = cles(I.parents, i); if (P.filter(x => Q.includes(x)).length > 1) { entiers.add(i); M.delete(i) } else M.set(i, { id: i, par, sur: P.length > 1 && Q.length > 1 }) }
+  const an = i => d.personnes[i].naissance?.date || '9999'; return { entiers: [...entiers], demis: [...M.values()].sort((a, b) => an(a.id).localeCompare(an(b.id))) }
+}
+
 // ---------- nommer
 const eme = n => n === 1 ? '1ʳᵉ' : n + 'ᵉ', arr = n => 'arrière-'.repeat(n)
 // Ce que X est pour Y quand on monte de m générations depuis X, puis qu'on descend de d jusqu'à Y : [masculin, féminin]

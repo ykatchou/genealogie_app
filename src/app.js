@@ -5,7 +5,7 @@ import { gemme, pierre, pierreDuSeuil, animer, GEMMES } from './pierre.js'
 import { logoSexe } from './sexe.js'
 import { pageChiffres } from './chiffres.js'
 import { pageDemographie } from './demographie.js'
-import { pageLien } from './lien.js'
+import { pageLien, fratrie } from './lien.js'
 import { preparer, dessinerTout, boiteDe, voisinTout } from './tout.js'
 import { enregistrer, styleSvg, svgArbre, svgTout, excel } from './telecharger.js'
 import { classeur, exportComplet, infosVersion } from './export.js'
@@ -191,37 +191,45 @@ function carte(p) {
 function fiche(id, encart) {
   const p = D.personnes[id]; if (!p) return introuvable()
   const unions = D.graphe.unions.filter(u => u.conjoints.includes(id)), parentsU = D.graphe.unions.filter(u => u.enfants.includes(id)), c = p.contact || {}
-  const fratrie = [...new Set(parentsU.flatMap(u => u.enfants))].filter(i => i !== id), a = age(p.naissance?.date, p.deces?.date)
+  const { entiers, demis } = fratrie(D, id), a = age(p.naissance?.date, p.deces?.date)
   const ligne = (t, ...v) => h('div.ligne', {}, h('dt', {}, t), h('dd', {}, v)), src = x => x.source ? h('span.note', {}, ` (${x.source})`) : null
   const noms = { mobile: 'Mobile', domicile: 'Domicile', vacances: 'Vacances', travail: 'Travail', autre: 'Autre', site: 'Site internet', linkedin: 'LinkedIn', instagram: 'Instagram', facebook: 'Facebook' }
-  const contacts = [...(c.adresses || []).map(x => ligne(x.type === 'vacances' ? 'Adresse de vacances' : 'Adresse', x.valeur, src(x))), ...(c.telephones || []).map(x => ligne(noms[x.type] || 'Téléphone', tel(x), src(x))), ...(c.courriels || []).map(x => ligne('E-mail', h('a', { href: 'mailto:' + x.valeur }, x.valeur), src(x))), ...(c.liens || []).filter(x => /^https?:/i.test(x.valeur)).map(x => ligne(noms[x.type] || 'Lien', h('a', { href: x.valeur, target: '_blank', rel: 'noopener noreferrer' }, x.valeur.replace(/^https?:\/\/(www\.)?/, '')), src(x)))]
+  const contacts = [...(c.adresses || []).map(x => ligne(x.type === 'vacances' ? 'Adresse de vacances' : 'Adresse', x.valeur, src(x))), ...(c.telephones || []).map(x => ligne((x.type !== 'autre' && noms[x.type]) || 'Téléphone', tel(x), src(x))), ...(c.courriels || []).map(x => ligne('E-mail', h('a', { href: 'mailto:' + x.valeur }, x.valeur), src(x))), ...(c.liens || []).filter(x => /^https?:/i.test(x.valeur)).map(x => ligne(noms[x.type] || 'Lien', h('a', { href: x.valeur, target: '_blank', rel: 'noopener noreferrer' }, x.valeur.replace(/^https?:\/\/(www\.)?/, '')), src(x)))]
   const etat = u => { const q = u.mariage ? quand(u.mariage) + lieu(u.mariage) : ''; return { 'marié': 'Mariage' + q, 'pacsé': 'Pacs' + q, 'union': 'Union' + q, 'séparé': 'Séparés', 'veuvage': 'Mariage' + q, 'divorcé': `Mariage${q}, divorce${u.divorce?.date ? ' en ' + u.divorce.date.slice(0, 4) : ''}` }[u.statut] }
   const evts = D.evenements.filter(e => e.personnes?.includes(id)), mem = D.memoires.filter(m => m.personnes.includes(id))
   const gens = x => (x?.participants || []).map((y, k) => [k ? ', ' : '', `${y.role} : `, lienP(y.personne)]), present = (t, x) => x?.participants?.length && ligne(t, gens(x)), FETES = { naissance: 'de la naissance de ', bapteme: 'au baptême de ', deces: 'du décès de ', sepulture: 'à la sépulture de ', mariage: 'au mariage de ', divorce: 'au divorce de ' }, roles = rolesDe(D, id)
   const plus = [present('Déclaration de naissance', p.naissance), p.bapteme && ligne('Baptême', `${quand(p.bapteme).trim()}${lieu(p.bapteme)}${p.bapteme.paroisse ? ', ' + p.bapteme.paroisse : ''}`, p.bapteme.participants && h('div', {}, gens(p.bapteme))), present('Déclaration de décès', p.deces), p.sepulture && ligne('Sépulture', `${quand(p.sepulture).trim()}${lieu(p.sepulture).replace(/^ à /, ' ')}`), p.diplomes?.length && ligne('Diplômes', p.diplomes.join(', ')), p.decorations?.length && ligne('Décorations', p.decorations.join(', ')),
     p.residences?.length && ligne('Domiciles connus', h('ul.liste', {}, p.residences.map(x => h('li', {}, x.lieu, x.date ? h('span.note', {}, ` (${dateLongue(x.date)})`) : null)))), roles.length > 0 && ligne('Présent chez les autres', h('ul.liste', {}, roles.map(r => h('li', {}, `${r.role[0].toUpperCase()}${r.role.slice(1)} ${['parrain', 'marraine'].includes(r.role) ? 'de ' : FETES[r.type]}`, r.personnes.map((i, k) => [k ? ' et ' : '', lienP(i)]), r.x.date && h('span.note', {}, ` (${quand(r.x).trim()})`))))), p.archives?.length && ligne('Archives', p.archives.join(', '))].filter(Boolean)
   const fam = familleDe(id), surFiche = new Set((p.photos || []).map(f => f.fichier)), enAlbum = parPersonne().get(id) || [], ailleurs = enAlbum.filter((x, i) => !surFiche.has(x.f.fichier) && enAlbum.findIndex(y => y.f.fichier === x.f.fichier) === i)
-  const doutes = contestees(D, id), doute = k => doutes.has(k) && [' ', h('button.incertain', { title: 'Les sources se contredisent : voir le détail', onclick: e => e.target.closest('.fiche').querySelector('.verifier')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }) }, 'date incertaine')]
+  // une personne de la famille : son visage, son nom, ses dates
+  const tuile = (i, plus) => { const x = D.personnes[i]; return h('a.tuile', { href: '#/p/' + i }, portrait(x), h('span', {}, h('strong', {}, nomComplet(x)), h('small', {}, logo(x), [annees(x), plus].filter(Boolean).join(', ')))) }
+  const tuiles = (L, plus) => h('div.tuiles', {}, L.map(x => tuile(x, plus))), groupe = (titre, ...v) => h('div.groupe-famille', {}, h('h3', {}, titre), v)
+  const voirDoute = e => { const v = e.target.closest('.fiche').querySelector('details.verifier.points'); if (!v) return; v.open = true; v.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }) }
+  const doutes = contestees(D, id), doute = k => doutes.has(k) && [' ', h('button.incertain', { title: 'Les sources se contredisent : voir le détail', onclick: voirDoute }, 'date incertaine')]
+  const ages = a !== null ? h('span.age', {}, `${a} ans`) : null, annexe = [
+    contacts.length || vivant(p) ? h('section', {}, h('h2', {}, 'Coordonnées'), contacts.length ? h('dl', {}, contacts) : h('p.note', {}, 'Aucune coordonnée pour le moment.'), contacts.length && p.maj ? h('p.note', {}, `Fiche mise à jour en ${dateLongue(p.maj.slice(0, 7))}.`) : null) : null,
+    plus.length ? h('section', {}, h('h2', {}, 'Parcours'), h('dl', {}, plus)) : null,
+    p.notes?.length ? h('section', {}, h('h2', {}, 'Notes'), p.notes.map(n => h('p', {}, n))) : null,
+    evts.length || mem.length ? h('section', {}, h('h2', {}, 'Évènements et souvenirs'), h('ul.liste', {}, mem.map(m => h('li', {}, h('a', { href: '#/souvenir/' + m.id }, m.titre))), evts.map(e => h('li', {}, h('span.note', {}, 'Annonce de l’ancien site : '), e.texte || e.titre)))) : null].filter(Boolean)
   return h(encart ? 'div.fiche' : 'main.fiche', {},
-    h('header', {}, portrait(p, '.grand'), h('div', {}, fam && h('a.famille.' + fam.gemme, { href: '#/repertoire', onclick: () => Object.assign(etatRep, { nom: fam.nom, tous: true, q: '' }) }, gemme(fam.gemme), 'Famille ' + fam.nom), h('h1', {}, logo(p), nomComplet(p)), p.prenoms?.length > 1 && h('p.dates', {}, p.prenoms.join(', ')),
-      p.naissance && h('p', {}, `${accord(p, 'Né', 'Née')}${quand(p.naissance)}${lieu(p.naissance)}`, vivant(p) && a !== null ? ` (${a} ans)` : '', doute('naissance')),
-      p.deces && h('p', {}, `${accord(p, 'Décédé', 'Décédée')}${quand(p.deces)}${lieu(p.deces)}`, a !== null ? ` (${a} ans)` : '', doute('décès')),
-      p.professions?.length ? h('p', {}, p.professions.join(', ')) : null,
-      h('p.actions', {}, h('button.principal', { onclick: () => formulairePersonne(ctx, p) }, COMPTES && !EDITE ? 'Proposer une modification' : 'Modifier la fiche'), h('a.bouton', { href: `#/arbre/${id}/cercle` }, 'Descendance'), h('a.bouton', { href: `#/arbre/${id}/ascendance` }, 'Ascendance'), aUnLieu(D, id) && h('a.bouton', { href: `#/carte/${id}` }, 'Sur la carte'), h('a.bouton', { href: '#/lien/' + id, title: `Quel lien entre ${nomComplet(p)} et une autre personne ?` }, 'Lien avec…'), EDITE && h('a.bouton', { href: '#/journal/' + id }, 'Historique')))),
-    COMPTES && rappel(D, enAttente, id),
-    aPreciserSur(aPreciser, id),
-    h('div.deux', {},
-      h('section', {}, h('h2', {}, 'Famille'),
-        parentsU.map(u => h('div.famille', {}, h('h3', {}, 'Parents'), h('p', {}, u.conjoints.map((i, k) => [k ? ' et ' : '', lienP(i, true)])))),
-        fratrie.length ? h('div.famille', {}, h('h3', {}, 'Frères et sœurs'), h('ul.liste', {}, fratrie.map(i => h('li', {}, lienP(i, true))))) : null,
-        unions.map(u => { const x = u.conjoints.find(i => i !== id); return h('div.famille', {}, h('h3', {}, x ? lienP(x, true) : 'Conjoint non connu'), h('p.dates', {}, etat(u), doute(u.id), ' ', h('button.discret', { onclick: () => formulaireUnion(ctx, id, u) }, 'Modifier ou ajouter un enfant')), u.mariage?.participants && h('p.note', {}, gens(u.mariage)), u.notes?.map(n => h('p.note', {}, n)), u.enfants.length ? h('ul.liste', {}, u.enfants.map(i => h('li', {}, lienP(i, true)))) : null) }),
-        h('button', { onclick: () => formulaireUnion(ctx, id) }, 'Ajouter un conjoint ou des enfants')),
-      h('section', {}, h('h2', {}, 'Coordonnées'), contacts.length ? h('dl', {}, contacts) : h('p.note', {}, 'Aucune coordonnée pour le moment.'), contacts.length && p.maj ? h('p.note', {}, `Fiche mise à jour en ${dateLongue(p.maj.slice(0, 7))}.`) : null,
-        plus.length ? [h('h2', {}, 'Parcours'), h('dl', {}, plus)] : null,
-        p.notes?.length ? [h('h2', {}, 'Notes'), p.notes.map(n => h('p', {}, n))] : null,
-        evts.length || mem.length ? [h('h2', {}, 'Évènements et souvenirs'), h('ul.liste', {}, mem.map(m => h('li', {}, h('a', { href: '#/souvenir/' + m.id }, m.titre))), evts.map(e => h('li', {}, h('span.note', {}, 'Annonce de l’ancien site : '), e.texte || e.titre)))] : null)),
-    p.photos?.length || ailleurs.length ? h('section', {}, h('h2', {}, 'Photos'), grille([...(p.photos || []).map(f => ({ f, alt: `Photo de ${nomComplet(p)}` })), ...ailleurs])) : null,
-    p.documents?.length ? h('section', {}, h('h2', {}, 'Actes et documents'), grille(p.documents.map(f => ({ f, alt: `Document sur ${nomComplet(p)}` })))) : null)
+    h('header', {}, portrait(p, '.grand'), h('div', {}, fam && h('a.famille.' + fam.gemme, { href: '#/repertoire', onclick: () => Object.assign(etatRep, { nom: fam.nom, tous: true, q: '' }) }, gemme(fam.gemme), 'Famille ' + fam.nom), h('h1', {}, nomComplet(p), ' ', logo(p)), p.prenoms?.length > 1 && h('p.dates', {}, p.prenoms.join(', ')),
+      h('div.vie', {}, p.naissance && h('p', {}, `${accord(p, 'Né', 'Née')}${quand(p.naissance)}${lieu(p.naissance)}`, vivant(p) ? ages : null, doute('naissance')),
+        p.deces && h('p', {}, `${accord(p, 'Décédé', 'Décédée')}${quand(p.deces)}${lieu(p.deces)}`, ages, doute('décès')),
+        p.professions?.length ? h('p', {}, p.professions.join(', ')) : null),
+      h('div.actions', {}, h('button.principal', { onclick: () => formulairePersonne(ctx, p) }, COMPTES && !EDITE ? 'Proposer une modification' : 'Modifier la fiche'), h('nav.voir', { 'aria-label': 'Voir aussi' }, h('a', { href: `#/arbre/${id}/cercle` }, 'Descendance'), h('a', { href: `#/arbre/${id}/ascendance` }, 'Ascendance'), aUnLieu(D, id) && h('a', { href: `#/carte/${id}` }, 'Sur la carte'), h('a', { href: '#/lien/' + id, title: `Quel lien entre ${nomComplet(p)} et une autre personne ?` }, 'Lien avec…'), EDITE && h('a', { href: '#/journal/' + id }, 'Historique'))))),
+    h('div.corps-fiche', {},
+      COMPTES && rappel(D, enAttente, id),
+      aPreciserSur(aPreciser, id),
+      h('div.colonnes' + (annexe.length ? '' : '.seule'), {},
+        h('section.sa-famille', {}, h('h2', {}, 'Famille'),
+          parentsU.map(u => groupe('Parents', tuiles(u.conjoints))),
+          unions.map(u => { const x = u.conjoints.find(i => i !== id); return h('div.groupe-famille.couple', {}, h('div.tete', {}, h('h3', {}, etat(u), doute(u.id)), h('button.discret', { onclick: () => formulaireUnion(ctx, id, u), 'aria-label': `Modifier cette union ou ajouter un enfant${x ? ', avec ' + nomComplet(D.personnes[x]) : ''}` }, 'Modifier')), x ? tuiles([x]) : h('p.note', {}, 'Conjoint non connu'), u.mariage?.participants && h('p.note', {}, gens(u.mariage)), u.notes?.map(n => h('p.note', {}, n)), u.enfants.length ? h('div.enfants', {}, h('h4', {}, u.enfants.length > 1 ? `${u.enfants.length} enfants` : 'Un enfant'), tuiles(u.enfants)) : null) }),
+          h('button.ajout', { onclick: () => formulaireUnion(ctx, id) }, 'Ajouter un conjoint ou des enfants'),
+          entiers.length ? groupe('Frères et sœurs', tuiles(entiers)) : null,
+          demis.length ? groupe('Demi-frères et demi-sœurs', [...new Set(demis.map(x => x.par))].map(par => [h('p.note', {}, 'Enfants de ', lienP(par)), h('div.tuiles', {}, demis.filter(x => x.par === par).map(x => tuile(x.id, !x.sur && 'autre parent non connu')))])) : null),
+        annexe.length ? h('div.annexe', {}, annexe) : null),
+      p.photos?.length || ailleurs.length ? h('section', {}, h('h2', {}, 'Photos'), grille([...(p.photos || []).map(f => ({ f, alt: `Photo de ${nomComplet(p)}` })), ...ailleurs])) : null,
+      p.documents?.length ? h('section', {}, h('h2', {}, 'Actes et documents'), grille(p.documents.map(f => ({ f, alt: `Document sur ${nomComplet(p)}` })))) : null))
 }
 // ---------- photos
 let index2 = null

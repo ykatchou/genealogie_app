@@ -87,7 +87,7 @@ function ligne(o, x, ici) {
 }
 // encadré d'une fiche : ses points « à vérifier », puis les contrôles, calculés juste après l'affichage
 export function encart(o, id) {
-  const zone = h('div', {}), dessiner = () => { const L = points(o.ctx.D).filter(x => x.personnes.includes(id) && x.genre !== 'ile'); zone.replaceChildren(...(L.length ? [h('div.verifier', {}, h('strong', {}, 'À préciser'), h('ul.precisions', {}, L.map(x => ligne(o, { ...x, texte: x.prefixe ? x.texte.slice(x.prefixe.length) : x.texte.replace(`[[${id}]] : `, '') }, id))))] : [])) }
+  const zone = h('div', {}), dessiner = () => { const L = points(o.ctx.D).filter(x => x.personnes.includes(id) && x.genre !== 'ile'); zone.replaceChildren(...(L.length ? [h('details.verifier.points', {}, h('summary', {}, L.length > 1 ? `${L.length} points à préciser` : 'Un point à préciser'), h('ul.precisions', {}, L.map(x => ligne(o, { ...x, texte: x.prefixe ? x.texte.slice(x.prefixe.length) : x.texte.replace(`[[${id}]] : `, '') }, id))))] : [])) }
   lus.has(o.ctx.D) ? dessiner() : setTimeout(dessiner); return zone
 }
 const etat = { q: '', famille: '' }, PAS = 25

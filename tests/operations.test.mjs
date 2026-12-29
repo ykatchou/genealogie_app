@@ -202,3 +202,8 @@ test('prénoms et âges au décès : écritures réunies, inconnus écartés, da
   assert.deepEqual(L.map(x => [x.nom, x.gens.length]), [['Jean-Baptiste', 3], ['Marie', 1]])
   const a = (n, d, x) => ageAuDeces({ naissance: { date: n }, deces: { date: d, ...x } }); assert.deepEqual([a('1800-05-10', '1850-05-09'), a('1800', '1850-01-01'), a('1800', undefined), a('1850', '1800'), a('1800', '1850', { precision: 'avant' })], [49, 50, null, null, null]); assert.deepEqual([mediane([3, 1, 2]), mediane([1, 4]), mediane([])], [2, 3, null])
 })
+test('fratrie : demi-frères par parent commun, sans doublon ; un parent inconnu est signalé', async () => {
+  const { fratrie } = await import('../src/lien.js'), ids = ['pa', 'ma', 'x', 'y', 'moi', 'frere', 'jumeau', 'dp', 'dm', 'flou', 'aine'], u = (id, conjoints, enfants) => ({ id, conjoints, enfants, statut: 'union' })
+  const d = { personnes: Object.fromEntries(ids.map(i => [i, { id: i, prenom: i, nom: 'T', ...(i === 'aine' && { naissance: { date: '1900' } }), ...(i === 'dp' && { naissance: { date: '1910' } }) }])), graphe: { unions: [u('1', ['pa', 'ma'], ['moi', 'frere']), u('2', ['pa', 'x'], ['dp', 'aine']), u('3', ['ma', 'y'], ['dm']), u('4', ['pa'], ['flou']), u('5', ['ma', 'pa'], ['jumeau'])] } }, r = fratrie(d, 'moi')
+  assert.deepEqual(r.entiers, ['frere', 'jumeau']); assert.deepEqual(r.demis.map(x => [x.id, x.par, x.sur]), [['aine', 'pa', true], ['dp', 'pa', true], ['flou', 'pa', false], ['dm', 'ma', true]]); assert.deepEqual(fratrie(d, 'pa'), { entiers: [], demis: [] })
+})
