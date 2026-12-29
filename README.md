@@ -68,7 +68,7 @@ Dans les arbres, la pastille « − » au bout d’un nom (ou Espace) masque sa 
 
 Au-dessus de chaque arbre, « Afficher les conjoints » (cercle et lignes) montre chaque couple en deux boîtes collées, chacune ouvrant sa fiche ; « Afficher les emplois » ajoute les métiers. Le choix est gardé dans le navigateur et vaut pour l’image SVG.
 
-La page « Télécharger » (menu « Bonus », avec « En attente », « Journal » et « Utilisateurs » selon le compte) propose la sauvegarde complète, un zip avec Excel et photos, un fichier GEDCOM (`.ged`, pour Geneanet, Heredis, Gramps…, sans coordonnées) et un fichier GEDCOM X (`.json`). Chaque arbre se télécharge en SVG ou en Excel depuis sa page, et le répertoire affiché en Excel. Rien de cela n’est chiffré.
+La page « Télécharger » (menu « Bonus », avec « À préciser », « En attente », « Journal » et « Utilisateurs » selon le compte) propose la sauvegarde complète, un zip avec Excel et photos, un fichier GEDCOM (`.ged`, pour Geneanet, Heredis, Gramps…, sans coordonnées) et un fichier GEDCOM X (`.json`). Chaque arbre se télécharge en SVG ou en Excel depuis sa page, et le répertoire affiché en Excel. Rien de cela n’est chiffré.
 
 Dans un arbre : flèches pour passer d'une personne à l'autre, Entrée pour ouvrir sa fiche à droite, Échap pour la fermer, `/` pour chercher quelqu'un, Maj + flèches pour déplacer la vue, + et − pour zoomer.
 

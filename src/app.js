@@ -415,22 +415,26 @@ const introuvable = () => h('main', {}, h('h1', {}, 'Page introuvable'), h('p', 
 
 const VISUALISATION = [['carte', 'Carte'], ['epoques', 'Époques'], ['metiers', 'Métiers'], ['prenoms', 'Prénoms'], ['ages', 'Âges']]
 // menu « Bonus » : selon le compte
-const autres = () => [['telecharger', 'Télécharger'], COMPTES && ['attente', `En attente${compteur()}`], EDITE && ['journal', 'Journal'], MOI?.role === 'admin' && ['utilisateurs', 'Utilisateurs']].filter(Boolean)
+const autres = () => [['precisions', 'À préciser'], ['telecharger', 'Télécharger'], COMPTES && ['attente', `En attente${compteur()}`], EDITE && ['journal', 'Journal'], MOI?.role === 'admin' && ['utilisateurs', 'Utilisateurs']].filter(Boolean)
 const compteur = () => COMPTES && nombre(enAttente) ? ` (${nombre(enAttente)})` : ''
+const icone = d => { const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), c = document.createElementNS(NS, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); c.setAttribute('d', d); s.append(c); return s }
 // cloche des éditeurs et des administrateurs : combien de modifications attendent leur validation
 const cloche = () => {
-  const n = nombre(enAttente), t = n ? `${n} modification${n > 1 ? 's' : ''} à valider` : 'Aucune modification à valider', NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), c = document.createElementNS(NS, 'path')
-  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); c.setAttribute('d', 'M12 3v2M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21.5h4'); s.append(c)
-  return h('a.cloche', { href: '#/attente', title: t, 'aria-label': t }, s, n ? h('b', {}, n > 99 ? '99+' : n) : null)
+  const n = nombre(enAttente), t = n ? `${n} modification${n > 1 ? 's' : ''} à valider` : 'Aucune modification à valider'
+  return h('a.cloche', { href: '#/attente', title: t, 'aria-label': t }, icone('M12 3v2M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21.5h4'), n ? h('b', {}, n > 99 ? '99+' : n) : null)
 }
 function afficher() {
   quitterArbre?.(); quitterArbre = null
   const [, page = '', a, b] = location.hash.split('/').map(decodeURIComponent)
   const vue = page === 'repertoire' ? repertoire() : page === 'p' ? fiche(a) : page === 'arbres' ? arbres() : page === 'telecharger' ? telechargements() : page === 'arbre' ? arbre(a, ['cercle', 'lignes', 'ascendance'].includes(b) ? b : 'cercle') : page === 'epoques' || page === 'metiers' ? pageChiffres(D, { familleDe, lienP, gemme, couleurs: GEMMES }, page) : page === 'prenoms' || page === 'ages' ? pageDemographie(D, { familleDe, lienP }, page) : page === 'lien' ? pageLien(D, { lienP, portrait, aller: ctx.aller }, a, b) : page === 'tout' ? arbre(null, 'tout') : page === 'carte' ? pageGeo(D, { familleDe, lienP, gemme, couleurs: GEMMES, personne: a }) : page === 'attente' && COMPTES ? pageAttente(D, enAttente, EDITE, rafraichir) : page === 'utilisateurs' && MOI?.role === 'admin' ? pageUtilisateurs(MOI) : page === 'journal' && EDITE ? pageJournal(D, a) : page === 'precisions' ? pagePrecisions(aPreciser) : page === 'evenements' ? evenements() : page === 'souvenir' ? souvenir(a) : page === 'souvenirs' ? souvenirs() : page === 'photos' ? (a ? album(a) : souvenirs(true)) : accueil()
-  const lien = (r, t, ...pages) => h('a', { href: r, 'aria-current': pages.includes(page) ? 'page' : null }, t), menu = (...x) => { const a = lien(...x); a.className = 'deroulant'; return a }
-  const A = autres(), sous = [['Visualisation', VISUALISATION], ['Bonus', A]].find(([, L]) => L.length > 1 && L.some(x => x[0] === page))
+  const lien = (r, t, ...pages) => h('a', { href: r, 'aria-current': pages.includes(page) ? 'page' : null }, t), groupe = (...x) => h('div.groupe-menu', {}, x)
+  const A = autres(), sous = [['Visualisation', VISUALISATION], ['Bonus', A]].find(([, L]) => L.some(x => x[0] === page))
   document.body.dataset.page = page || 'accueil'
-  app.replaceChildren(h('nav.menu', { 'aria-label': 'Menu' }, h('a.marque', { href: '#/' }, D.site.titre), lien('#/arbres', 'Arbres', 'arbres', 'arbre', 'tout'), lien('#/repertoire', 'Répertoire', 'repertoire', 'p'), lien('#/lien', 'Parenté', 'lien'), lien('#/evenements', 'Évènements', 'evenements'), lien('#/souvenirs', 'Souvenirs', 'souvenirs', 'souvenir', 'photos'), menu('#/carte', 'Visualisation', ...VISUALISATION.map(x => x[0])), lien('#/precisions', 'À préciser', 'precisions'), A.length > 1 ? menu('#/telecharger', `Bonus${EDITE ? '' : compteur()}`, ...A.map(x => x[0])) : lien('#/telecharger', 'Télécharger', 'telecharger'), EDITE && cloche(), COMPTES ? [MOI.id === 'famille' ? null : h('a.mode', { href: '/motdepasse', title: 'Changer mon mot de passe' }, MOI.nom), h('button.discret', { onclick: quitter }, 'Se déconnecter')] : h('button.discret', { onclick: quitter }, 'Se déconnecter')),
+  app.replaceChildren(h('nav.menu', { 'aria-label': 'Menu' }, h('a.marque', { href: '#/' }, D.site.titre),
+      groupe(lien('#/arbres', 'Arbres', 'arbres', 'arbre', 'tout'), lien('#/lien', 'Parenté', 'lien'), lien('#/carte', 'Visualisation', ...VISUALISATION.map(x => x[0]))),
+      groupe(lien('#/repertoire', 'Répertoire', 'repertoire', 'p'), lien('#/evenements', 'Évènements', 'evenements')),
+      groupe(lien('#/souvenirs', 'Souvenirs', 'souvenirs', 'souvenir', 'photos'), lien('#/' + A[0][0], `Bonus${EDITE ? '' : compteur()}`, ...A.map(x => x[0]))),
+      groupe(EDITE && cloche(), COMPTES && MOI.id !== 'famille' && h('a.mode', { href: '/motdepasse', title: 'Changer mon mot de passe' }, MOI.nom), h('button.sortie', { onclick: quitter, title: 'Se déconnecter', 'aria-label': 'Se déconnecter' }, icone('M10 4H5v16h5M10 12h10M16 8l4 4-4 4')))),
     attente.length ? h('div.attente-envoi', { role: 'status' }, h('p', {}, `${attente.length} modification${attente.length > 1 ? 's' : ''} pas encore envoyée${attente.length > 1 ? 's' : ''}. Téléchargez le fichier, puis envoyez-le au responsable du site.`), h('input', { id: 'signature', value: signature, required: true, maxLength: 100, placeholder: 'Votre prénom et nom', 'aria-label': 'Votre prénom et nom', autocomplete: 'name', oninput: e => signature = e.target.value }), h('button.principal', { onclick: exporter }, 'Télécharger mes modifications')) : '', sous ? h('nav.sous-menu', { 'aria-label': sous[0] }, sous[1].map(([p, t]) => lien('#/' + p, t, p))) : '', vue)
 }
 function demarrer() { addEventListener('hashchange', () => { afficher(); scrollTo(0, 0); suivre().catch(() => {}) }); addEventListener('visibilitychange', () => suivre().catch(() => {})); addEventListener('beforeunload', e => { if (attente.length) e.preventDefault() }); afficher() }
