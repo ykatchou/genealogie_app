@@ -4,11 +4,15 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { appliquer, validerTout } from '../../src/operations.js'
 import { decrire } from './journal.mjs'
+import { reprendre } from './reprise.mjs'
 const ID = /^[0-9a-f-]{36}$/, MAX_ATTENTE = 200, MAX_OCTETS = 200e6, exiger = (c, m) => { if (!c) throw new Error(m) }
 // appliquer() remplace les éléments sans les modifier : une copie des listes suffit pour un essai
 const brouillon = d => ({ ...d, personnes: { ...d.personnes }, graphe: { ...d.graphe, unions: [...d.graphe.unions] }, evenements: [...d.evenements], photos: [...d.photos] })
-// décrit chaque opération d'après les données actuelles, et dit pourquoi elle ne s'applique plus, s'il y a lieu
-function examiner(d, ops) { const b = brouillon(d), details = []; let conflit = null; for (const op of ops) { try { details.push(decrire(b, op)); if (!conflit) appliquer(b, op) } catch (e) { conflit ??= e.message } } if (!conflit) try { validerTout(b) } catch (e) { conflit = e.message } return { details, conflit } }
+// reporte chaque opération sur les données actuelles, la décrit, et dit pourquoi elle ne s'applique plus, s'il y a lieu
+function examiner(d, ops) { const b = brouillon(d), details = [], operations = []; let conflit = null
+  for (const brute of ops) { let op = brute; try { op = reprendre(b, brute) } catch (e) { conflit ??= e.message } try { details.push(decrire(b, op)); operations.push(op); if (!conflit) appliquer(b, op) } catch (e) { conflit ??= e.message } }
+  if (!conflit) try { validerTout(b) } catch (e) { conflit = e.message } return { details, conflit, operations }
+}
 
 export function ouvrirSuggestions(dir) {
   const f = id => { exiger(ID.test(id || ''), 'Suggestion introuvable'); return path.join(dir, id + '.json') }
@@ -26,8 +30,8 @@ export function ouvrirSuggestions(dir) {
       const x = { id: crypto.randomUUID(), date: new Date().toISOString(), auteur: auteur.trim(), compte, message: message?.trim() || '', etat: 'attente', operations }; ecrire(x); return x.id
     },
     // en attente : comparées aux données d'aujourd'hui ; traitées : telles qu'elles étaient
-    liste: d => { const L = toutes(), vue = ({ operations, ...x }) => operations ? { ...x, ...examiner(d, operations) } : x; return [...L.filter(x => x.etat === 'attente'), ...L.filter(x => x.etat !== 'attente').slice(0, 50)].map(vue) },
-    accepter(id, d, par, enregistrer) { const x = enAttente(id), { details, conflit } = examiner(d, x.operations); exiger(!conflit, conflit); enregistrer(x); decider(x, 'acceptee', par, '', details) },
+    liste: d => { const L = toutes(), vue = ({ operations, ...x }) => { if (!operations) return x; const { details, conflit } = examiner(d, operations); return { ...x, details, conflit } }; return [...L.filter(x => x.etat === 'attente'), ...L.filter(x => x.etat !== 'attente').slice(0, 50)].map(vue) },
+    accepter(id, d, par, enregistrer) { const x = enAttente(id), { details, conflit, operations } = examiner(d, x.operations); exiger(!conflit, conflit); enregistrer({ ...x, operations }); decider(x, 'acceptee', par, '', details) },
     refuser(id, d, par, motif) { const x = enAttente(id); exiger(typeof motif === 'string' && motif.length <= 1000, 'Motif invalide'); decider(x, 'refusee', par, motif.trim(), examiner(d, x.operations).details) },
     photo(id, fichier) { const op = enAttente(id).operations.find(o => o.type === 'photo' && o.fichier === fichier); exiger(op, 'Photo introuvable'); return Buffer.from(op.base64, 'base64') }
   }

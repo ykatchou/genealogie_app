@@ -35,6 +35,9 @@ test('enregistrer : la photo va chez la personne, une photo déjà rangée est c
     assert.deepEqual(fs.readdirSync(path.join(base, 'personnes/c/photos')).sort(), ['a-1.jpg', 'c-1.jpg', 'c-my71b4to0.jpg']); assert.ok(lieu(s).media('c-1.jpg')); verifier(s)
     enregistrer(s, [{ type: 'personne', valeur: { id: 'bref', nom: 'N', prenom: 'B' } }], {}, { auteur: 'Test' }); assert.equal(rattraper(lieu(s).commun('journal'), charger(s)), null, 'une fiche courte, complétée à la lecture, n’est pas une modification à la main')
     enregistrer(s, [{ type: 'personne', valeur: P('neuf') }], {}, { auteur: 'Test' }); assert.ok(fs.existsSync(path.join(base, 'personnes/neuf/fiche.json')))
+    // deux suggestions parties de la même fiche, acceptées l'une après l'autre
+    const { ouvrirSuggestions } = await import('../scripts/lib/suggestions.mjs'), S = ouvrirSuggestions(path.join(process.env.DONNEES, 'essai-suggestions')), n = charger(s).personnes.neuf, L = [{ nom: 'Changé' }, { naissance: { date: '1900', lieu: 'Lyon' } }].map(x => S.proposer(charger(s), { auteur: 'Zoé', operations: [{ type: 'personne', avant: n, valeur: { ...n, ...x } }] }))
+    for (const id of L) S.accepter(id, charger(s), 'Luc', x => enregistrer(s, x.operations, {}, { auteur: 'Zoé', valide_par: 'Luc' })); const fin = charger(s).personnes.neuf; assert.deepEqual([fin.nom, fin.naissance.date, fin.naissance.lieu], ['Changé', '1900', 'Lyon'])
     assert.throws(() => enregistrer(s, [{ type: 'photo', fichier: 'seule.jpg', base64: jpg }], {}, { auteur: 'Test' }), /rattachée à aucune/); assert.throws(() => enregistrer(s, [{ type: 'photo', fichier: 'c-1.jpg', base64: jpg }], {}, { auteur: 'Test' }), /existe déjà/)
     fs.writeFileSync(path.join(base, 'personnes/b/documents/acte-1.jpg'), 'autre'); assert.throws(() => verifier(s), /deux exemplaires différents/)
   } finally { fs.rmSync(d, { recursive: true }); fs.rmSync(base, { recursive: true, force: true }) }

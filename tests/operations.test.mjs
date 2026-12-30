@@ -131,6 +131,18 @@ test('suggestions : rien ne change avant validation, conflit repéré, refus mot
     assert.throws(() => S.refuser('../../x', d, 'Luc', ''), /introuvable/)
   } finally { fs.rmSync(dir, { recursive: true }) }
 })
+test('suggestions successives sur une même fiche : elles s’ajoutent, sauf sur la même information', async () => {
+  const { reprendre } = await import('../scripts/lib/reprise.mjs'), fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { ouvrirSuggestions } = await import('../scripts/lib/suggestions.mjs'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suggestions-'))
+  try {
+    const S = ouvrirSuggestions(path.join(dir, 's')), d = { ...base(), photos: [] }; d.personnes.a = { ...P('a'), naissance: { date: '1900' }, notes: ['n1', 'n2'], maj: '2026-01-01' }; const o = d.personnes.a
+    const prop = x => S.proposer(d, { auteur: 'Zoé', compte: 'famille', operations: [{ type: 'personne', avant: o, valeur: { ...o, ...x } }] }), ok = id => S.accepter(id, d, 'Luc', x => x.operations.forEach(p => appliquer(d, p)))
+    const ids = [prop({ nom: 'Un', maj: '2026-01-03' }), prop({ naissance: { date: '1900', lieu: 'Lyon' }, notes: ['n1 bis', 'n2'], maj: '2026-01-02' }), prop({ naissance: { date: '1900-05' }, notes: ['n1', 'n2', 'n3'] })], rival = prop({ nom: 'Deux' }), note = prop({ notes: ['n1 ter', 'n2'] })
+    ids.forEach(ok); const a = d.personnes.a; assert.equal(a.nom, 'Un'); assert.deepEqual(a.naissance, { date: '1900-05', lieu: 'Lyon' }); assert.deepEqual(a.notes, ['n1 bis', 'n2', 'n3']); assert.equal(a.maj, '2026-01-03')
+    const L = S.liste(d); assert.match(L.find(x => x.id === rival).conflit, /changé.*Nom/); assert.match(L.find(x => x.id === note).conflit, /Notes/); assert.throws(() => ok(rival), /changé/); assert.equal(L.find(x => x.id === ids[2]).details[0].avant.naissance.lieu, 'Lyon'); assert.ok(L.every(x => !x.operations))
+    const u = d.graphe.unions[0], r = reprendre({ ...d, graphe: { ...d.graphe, unions: [{ ...u, enfants: [...u.enfants, 'x'] }] } }, { type: 'union', avant: u, valeur: { ...u, enfants: [...u.enfants, 'y'] } }); assert.deepEqual([...r.valeur.enfants].sort(), [...u.enfants, 'x', 'y'].sort())
+    const f = { ...o, naissance: { date: '1900', precision: 'environ' } }; assert.throws(() => reprendre({ ...d, personnes: { a: { ...o, naissance: { date: '1901' } } } }, { type: 'personne', avant: o, valeur: f }), /Naissance/)
+  } finally { fs.rmSync(dir, { recursive: true }) }
+})
 test('branches masquées : descendants et conjoints cachés, remariage et belle-famille respectés, exports complets', async () => {
   const { plieur } = await import('../src/plis.js'), U = (...c) => (...e) => ({ conjoints: c, enfants: e })
   const p = plieur({ graphe: { unions: [U('a', 'b')('c', 'd'), U('c', 'x')('e'), U('y', 'z')('x'), U('e', 'w')('f'), U('d', 'v')('g')] } })
