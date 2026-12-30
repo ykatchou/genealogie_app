@@ -1,4 +1,4 @@
-# Site de généalogie. « just » seul affiche la liste des commandes.
+# yFamilyTree : sites de généalogie. « just » seul affiche la liste des commandes.
 # Nom de la famille, à préciser seulement s'il y en a plusieurs dans le dossier des données (DONNEES, par défaut donnees/)
 site := ""
 port := "4321"

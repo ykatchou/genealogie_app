@@ -1,6 +1,6 @@
-# Sites de généalogie
+# yFamilyTree
 
-Un site par famille : fiches, arbres, carte, photos. **Le code est dans ce dépôt, public ; les données n'y sont pas et ne doivent jamais y être.** Licence MIT ([LICENSE](LICENSE)).
+Des sites de généalogie, un par famille : fiches, arbres, carte, photos. **Le code est dans ce dépôt, public ; les données n'y sont pas et ne doivent jamais y être.** Licence MIT ([LICENSE](LICENSE)).
 
 ```
 src/                     le site (JavaScript sans dépendance)
